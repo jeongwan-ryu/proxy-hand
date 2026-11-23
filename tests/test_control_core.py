@@ -856,7 +856,7 @@ class TestRelease:
 
     def test_release_flags_in_map(self, h):
         ok = {sid for sid in h.mp.stations if h.mp.release_ok(sid)}
-        assert ok == {"storage_1", "storage_2", "storage_3", "bench_1", "bench_2", "meter"}
+        assert ok == {"storage_1", "storage_2", "storage_3", "bench_1", "bench_2", "meter", "cock"}
         assert not h.mp.release_ok(None)
 
 

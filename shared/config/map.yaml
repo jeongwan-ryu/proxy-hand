@@ -13,7 +13,7 @@ stations:                   # line: 대기 정거장에서 몇 번째 정지선�
   - {id: storage_2, name: 보관함 2번 칸,    loop: dispense, line: 2, segment_s: 0, slot: 2, release: true}
   - {id: storage_3, name: 보관함 3번 칸,    loop: dispense, line: 3, segment_s: 0, slot: 3, release: true}
   - {id: bench_1,   name: 작업대 (작업차 1), loop: dispense, line: 4, segment_s: 0, release: true}
-  - {id: cock,      name: 콕,              loop: dispense, line: 5, segment_s: 0, release: false}
+  - {id: cock,      name: 콕,              loop: dispense, line: 5, segment_s: 0, release: true}
   - {id: wait_2,    name: 대기 2,          loop: measure,  line: 0, segment_s: 0, release: false}
   - {id: bench_2,   name: 작업대 (작업차 2), loop: measure,  line: 1, segment_s: 0, release: true}
   - {id: meter,     name: 측정기,           loop: measure,  line: 2, segment_s: 0, release: true}
