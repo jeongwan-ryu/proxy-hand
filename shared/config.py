@@ -337,6 +337,8 @@ def load_map(path: pathlib.Path = MAP_YAML) -> MapConfig:
     c.number(hf, "catch_tol", "hand_follow", lo=0, hi=1.0)
     c.number(hf, "lost_lock_s", "hand_follow", lo=0)
     c.number(hf, "hold_r", "hand_follow", positive=True, hi=1.0)
+    c.number(hf, "finger_speed_dps", "hand_follow", lo=0)
+    c.number(hf, "wrist_speed_dps", "hand_follow", lo=0)
 
     au = c.obj(c.get(d, "auto", ""), "auto")
     for key in ("goto_timeout_s", "cock_hold_s", "condition_check_s"):

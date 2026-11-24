@@ -320,6 +320,10 @@ class Control:
         if not pose.changed_enough(angles, car.last_angles):
             return
         ms = LIVE_MS_DEFAULT if prev_t is None else max(10, min(200, int(round((now - prev_t) * 1000))))
+        # 속도 제한 (설계 9.3): 목표 각도까지 1초에 정해진 각도만큼씩. 조종자가 손을 멈춰도
+        # hand/pose가 계속 오므로 다음 번에 이어서 다가감
+        hf = self.mp.hand_follow
+        angles = pose.limit_speed(angles, car.last_angles, ms / 1000, hf["finger_speed_dps"], hf["wrist_speed_dps"])
         self._hand(car, angles, ms, "live")
         if car.mode == "teach" and car.recorder is not None:
             car.recorder.hand(angles, now)

@@ -38,6 +38,27 @@ def hand_to_servos(fingers: Sequence[float], wrist: float, calib: Dict[str, Any]
     return clamp_all(out, calib)
 
 
+def limit_speed(target: Sequence[int], last: Optional[Sequence[int]], dt: float,
+                finger_dps: float, wrist_dps: float) -> List[int]:
+    """속도 제한 (설계 9.3): 서보마다 지난번 각도에서 (1초에 최대 각도 × dt)까지만 목표 쪽으로 옮김.
+    0이면 그 서보는 제한 없음. 한 번에 최소 1°는 움직이고, 마지막 한 번은 남은 거리가 2° 미만이면
+    목표까지 가서 목표에 꼭 닿게 함. 지난 각도를 모르면 그대로."""
+    if last is None:
+        return list(target)
+    out = []
+    for i, (t, a) in enumerate(zip(target, last)):
+        dps = wrist_dps if i == 5 else finger_dps
+        if dps <= 0:
+            out.append(int(t))
+            continue
+        step = max(1, int(round(dps * dt)))
+        if abs(t - a) - step < MIN_CHANGE_DEG:
+            out.append(int(t))      # 남는 거리가 2° 미만이면 이번에 목표까지 (2° 미만은 안 보내므로 멈추지 않게)
+        else:
+            out.append(int(a + max(-step, min(step, t - a))))
+    return out
+
+
 def lock_wrist(angles: Sequence[int], calib: Dict[str, Any]) -> List[int]:
     """손목 고정: 손목만 center로 (콕·측정기가 아닌 곳, 설계 9.3). 손가락은 그대로."""
     out = list(angles)

@@ -793,6 +793,68 @@ class TestHandStart:
         assert h.c.ui_state()["cars"]["1"]["hand_ctl"] == why
 
 
+# ============================================================== 9.3 속도 제한
+class TestSpeedLimit:
+    def _go(self, h, finger, wrist):
+        at_cock(h)                                    # 손가락 편 채, 손목 90 (콕은 손목도 따라 함)
+        h.mp.hand_follow.update(finger_speed_dps=finger, wrist_speed_dps=wrist)
+        h.clear()
+
+    def test_zero_means_no_limit(self, h):
+        self._go(h, 0, 0)
+        h.now += 0.05
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        assert h.hands(1) == [FIST + [130]]
+
+    def test_one_send_moves_speed_times_interval(self, h):
+        self._go(h, 120, 60)
+        h.now += 0.05                                 # 보내는 간격 50ms → 손가락 6°, 손목 3°
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        sent = h.hands(1)
+        assert len(sent) == 1
+        want = [o + (6 if f > o else -6) for o, f in zip(OPEN, FIST)] + [93]
+        assert sent[0] == want
+        assert h.hand_msgs(1)[-1]["ms"] == 50
+
+    def test_keeps_going_while_hand_is_still(self, h):
+        self._go(h, 120, 60)
+        for _ in range(40):                           # 조종자는 주먹을 쥔 채 가만히
+            h.now += 0.05
+            h.hand((1, 1, 1, 1, 1), 40.0)
+        sent = h.hands(1)
+        assert sent[-1] == FIST + [130]               # 결국 목표에 닿음
+        prev = OPEN + [90]
+        for a in sent:
+            assert all(abs(x - y) <= 6 + 1 for x, y in zip(a[:5], prev[:5]))   # 마지막 한 번만 1° 더
+            assert abs(a[5] - prev[5]) <= 3 + 1
+            prev = a
+        n = len(sent)
+        h.now += 0.05
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        assert len(h.hands(1)) == n                   # 닿은 뒤에는 보내지 않음
+
+    def test_long_gap_does_not_jump(self, h):
+        self._go(h, 120, 0)
+        h.now += 2.0                                  # 오래 안 왔어도 간격은 200ms까지만 봄 → 24°
+        h.hand((1, 1, 1, 1, 1), 0.0)
+        assert h.hands(1)[0][1] == OPEN[1] - 24
+
+    def test_at_least_one_degree(self, h):
+        self._go(h, 10, 10)
+        h.now += 0.03                                 # 10°/s × 0.03s = 0.3° → 1°는 움직임
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        assert h.hands(1)[0] == [6, 144, 144, 144, 144, 91]
+
+    def test_teach_records_limited_angles(self, h):
+        self._go(h, 120, 60)
+        h.cmd("set_mode", car=1, mode="teach")
+        h.start_hand()
+        h.now += 0.05
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        frames = h.c.cars[1].recorder.steps[-1]["frames"]
+        assert frames[-1]["angles"] == h.hands(1)[-1] != FIST + [130]
+
+
 # ============================================================== 9.3 손목 고정
 class TestWristLock:
     CENTER = CALIB["servos"][5]["center"]

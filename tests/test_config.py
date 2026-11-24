@@ -165,6 +165,8 @@ def broken(raw, fn):
     ("마커 ID 겹침", lambda d: d["markers"].update(bench_id=1)),
     ("필드 빠짐", lambda d: d["vision"].pop("led_on_s")),
     ("손목 따름 빠짐", lambda d: d["stations"][1].pop("wrist_follow")),
+    ("속도 음수", lambda d: d["hand_follow"].update(finger_speed_dps=-1)),
+    ("손목 속도 빠짐", lambda d: d["hand_follow"].pop("wrist_speed_dps")),
     ("손목 따름 타입 틀림", lambda d: d["stations"][1].update(wrist_follow="yes")),
     ("타입 틀림", lambda d: d["drive_pose"].update(enabled="yes")),
     ("작업차 키가 숫자", lambda d: d.update(cars={1: d["cars"]["1"], 2: d["cars"]["2"]})),
