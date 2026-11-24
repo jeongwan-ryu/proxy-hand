@@ -20,6 +20,9 @@ from laptop.control_service.tasks import STORAGE_ANY, TaskStore
 
 NET = config.load_network()
 CALIB = config.load_aihand("aihand_A")
+# 손목은 시험용 고정 값: 실제 보정 파일의 center·drive_wrist는 보정할 때마다 바뀌므로 시험 기대값이 깨지지 않게
+CALIB["servos"][5]["center"] = 90
+CALIB["drive_wrist"] = 90
 
 MARK = {"o": "occupied", "e": "empty", "u": "unknown"}
 
