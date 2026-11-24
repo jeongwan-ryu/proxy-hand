@@ -67,8 +67,8 @@ def lock_wrist(angles: Sequence[int], calib: Dict[str, Any]) -> List[int]:
 
 
 def initial_pose(calib: Dict[str, Any]) -> List[int]:
-    """처음 자세: 손가락 5개 = 편 각도, 손목 = drive_wrist (설계 9.5)."""
-    return clamp_all([calib["servos"][i]["open"] for i in range(5)] + [calib["drive_wrist"]], calib)
+    """처음 자세: 손가락 5개 = 편 각도, 손목 = center (손바닥이 물건 쪽, 설계 9.5)."""
+    return clamp_all([calib["servos"][i]["open"] for i in range(5)] + [calib["servos"][5]["center"]], calib)
 
 
 def drive_pose(last: Optional[Sequence[int]], calib: Dict[str, Any]) -> List[int]:

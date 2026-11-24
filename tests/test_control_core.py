@@ -472,7 +472,25 @@ class TestModes:
         h.cmd("set_station", car=1, station="wait_1")
         assert h.tcp(1, m.SET_STATION)[0]["station"] == "wait_1"
         assert h.mode(1) == "idle"                    # 위치 지정은 모드를 바꾸지 않음
-        assert h.hands(1) == [OPEN + [CALIB["drive_wrist"]]]
+        assert h.hands(1) == [OPEN + [CALIB["servos"][5]["center"]]]
+
+    def test_initial_pose_wrist_is_center_not_drive(self, tmp_path):
+        """처음 자세 손목 = center (손바닥이 물건 쪽, 설계 9.5). drive_wrist가 달라도 center."""
+        calib = copy.deepcopy(CALIB)
+        calib["servos"][5]["center"] = 20
+        calib["drive_wrist"] = 120
+        h = H(tmp_path, calibs={1: calib, 2: copy.deepcopy(CALIB)})
+        h.fake_pi.add(1)
+        h.link(1)
+        h.status(1, "idle", None, None)
+        h.clear()
+        h.cmd("set_station", car=1, station="wait_1")
+        assert h.hands(1) == [OPEN + [20]]
+        h.cmd("select_car", car=1)
+        h.cmd("set_mode", car=1, mode="manual")
+        h.clear()
+        h.cmd("goto", car=1, station="storage_1")
+        assert h.hands(1) == [OPEN + [120]]           # 주행 자세는 drive_wrist
 
     def test_set_station_other_loop_rejected(self, h):
         h.ready(1)
