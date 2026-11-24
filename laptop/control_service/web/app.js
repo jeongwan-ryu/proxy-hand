@@ -279,6 +279,8 @@ function renderHandLine(cs) {
   if (ctl === "release_hold") t = `⚠ 놓는 곳이 아닙니다 (지금: ${stationName(cs, cs.station) || "—"}). 다시 쥐거나`;
   if (ctl === "catching" && cs.aihand_fingers == null) t = "✋ AiHand 모양을 모름 — 주먹을 쥐면 이어집니다";
   $("hand-line-text").textContent = t;
+  // 손목 고정(콕·측정기가 아닌 곳): 손을 따라 하는 동안 손목은 움직이지 않음 (설계 9.3)
+  $("wrist-lock").hidden = !(cs.wrist_lock && ["locked", "catching", "following", "release_hold"].includes(ctl));
   const rel = $("btn-release");
   rel.hidden = ctl !== "release_hold";
   rel.disabled = !(connected && cs.allowed.includes("allow_release"));

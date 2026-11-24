@@ -38,6 +38,13 @@ def hand_to_servos(fingers: Sequence[float], wrist: float, calib: Dict[str, Any]
     return clamp_all(out, calib)
 
 
+def lock_wrist(angles: Sequence[int], calib: Dict[str, Any]) -> List[int]:
+    """손목 고정: 손목만 center로 (콕·측정기가 아닌 곳, 설계 9.3). 손가락은 그대로."""
+    out = list(angles)
+    out[5] = clamp_servo(5, calib["servos"][5]["center"], calib)
+    return out
+
+
 def initial_pose(calib: Dict[str, Any]) -> List[int]:
     """처음 자세: 손가락 5개 = 편 각도, 손목 = drive_wrist (설계 9.5)."""
     return clamp_all([calib["servos"][i]["open"] for i in range(5)] + [calib["drive_wrist"]], calib)

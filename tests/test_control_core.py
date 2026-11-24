@@ -499,9 +499,19 @@ class TestModes:
 
 
 # ============================================================== 6.1, 9.3 손 명령
+def at_cock(h):
+    """작업차 1을 콕(손목이 따라 하는 곳, 설계 9.3)에 두고 손을 펴서 시작."""
+    h.fake_pi.add(1)
+    h.manual(1)
+    h.cmd("goto", car=1, station="cock")
+    h.run(2.0)
+    assert h.c.cars[1].station == "cock"
+    h.start_hand()
+
+
 class TestHand:
     def test_hand_to_servo_angles(self, h):
-        h.manual(1)
+        at_cock(h)
         h.clear()
         h.hand((0, 0, 0, 0, 0), 30.0)
         h.now += 0.05
@@ -517,7 +527,7 @@ class TestHand:
         assert h.hand_msgs(1)[-1]["ms"] == 50
 
     def test_small_change_not_sent(self, h):
-        h.manual(1)
+        at_cock(h)
         h.hand((0, 0, 0, 0, 0), 0.0)
         h.clear()
         h.hand((0, 0, 0, 0, 0), 1.0)                  # 1° 변화
@@ -628,8 +638,8 @@ class TestHandStart:
         assert not h.c.gate.locked
         assert h.hands() == []                        # 시작 신호의 편 손은 보내지 않음
         assert h.log.of("hand_start")
-        h.hand((0, 0, 0, 0, 0), 20.0)
-        assert h.hands(1) == [OPEN + [110]]           # 그 뒤 동작부터 따라 함
+        h.hand(HALF, 20.0)
+        assert h.hands(1) == [pose_fingers(HALF) + [90]]   # 그 뒤 동작부터 따라 함 (대기 1은 손목 고정)
 
     def test_open_must_be_continuous(self, h):
         h.manual(1, start=False)
@@ -644,14 +654,14 @@ class TestHandStart:
         assert not h.c.gate.locked
 
     def _holding(self, h):
-        """AiHand가 주먹(바이알을 쥔 것)인 채로 작업대(놓는 곳)에 도착해 잠김 → 손을 펴서 시작."""
+        """AiHand가 주먹(쥔 것)인 채로 콕(놓는 곳, 손목 고정 아님)에 도착해 잠김 → 손을 펴서 시작."""
         h.fake_pi.add(1)
         h.manual(1)
         h.hand((1, 1, 1, 1, 1), 0.0)
         assert h.c.cars[1].last_angles[:5] == FIST
-        h.cmd("goto", car=1, station="bench_1")
-        h.run(1.0)
-        assert h.c.cars[1].station == "bench_1" and h.c.gate.locked     # 도착하면 잠김
+        h.cmd("goto", car=1, station="cock")
+        h.run(2.0)
+        assert h.c.cars[1].station == "cock" and h.c.gate.locked     # 도착하면 잠김
         h.start_hand()
         h.clear()
 
@@ -685,9 +695,9 @@ class TestHandStart:
         assert h.c.ui_state()["cars"]["1"]["aihand_fingers"] is None
         assert h.c.ui_state()["cars"]["1"]["hand_ctl"] == "catching"
         h.hand((1, 1, 1, 1, 1), 30.0)
-        assert h.hands(1) == [FIST + [120]]
+        assert h.hands(1) == [FIST + [90]]            # 대기 1은 손목 고정 (9.3)
         h.hand((0, 0, 0, 0, 0), 30.0)                 # 대기 1은 놓는 곳이 아님 → 놓기 경고로 멈춤 (9.7)
-        assert h.hands(1)[-1] == FIST + [120]
+        assert h.hands(1)[-1] == FIST + [90]
         assert h.c.ui_state()["cars"]["1"]["hand_ctl"] == "release_hold"
 
     def test_catch_tolerance(self, h):
@@ -783,6 +793,68 @@ class TestHandStart:
         assert h.c.ui_state()["cars"]["1"]["hand_ctl"] == why
 
 
+# ============================================================== 9.3 손목 고정
+class TestWristLock:
+    CENTER = CALIB["servos"][5]["center"]
+
+    def _at(self, h, car, station):
+        """작업차를 station에 보내고, 손을 펴서 시작. 손목은 계속 40° 돌린 채."""
+        h.fake_pi.add(car)
+        h.manual(car)
+        h.cmd("goto", car=car, station=station)
+        h.run(1.0)
+        assert h.c.cars[car].station == station
+        h.start_hand(wrist=40.0)
+
+    @pytest.mark.parametrize("car, station", [(1, "storage_1"), (1, "storage_3"), (1, "bench_1"), (2, "bench_2")])
+    def test_wrist_stays_center_away_from_cock_and_meter(self, h, car, station):
+        self._at(h, car, station)
+        h.hand((1, 1, 1, 1, 1), 40.0)                 # 주먹 + 손목 40° 돌림
+        h.hand((1, 1, 1, 1, 1), -30.0)                # 반대로 돌림
+        angles = h.c.cars[car].last_angles
+        assert angles[:5] == FIST                     # 손가락은 따라 함
+        assert angles[5] == self.CENTER               # 손목은 center 그대로
+        assert all(a[5] == self.CENTER for a in h.hands(car))
+        assert h.c.ui_state()["cars"][str(car)]["wrist_lock"] is True
+
+    @pytest.mark.parametrize("car, station", [(1, "cock"), (2, "meter")])
+    def test_wrist_follows_at_cock_and_meter(self, h, car, station):
+        self._at(h, car, station)
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        assert h.c.cars[car].last_angles[5] == self.CENTER + 40
+        assert h.c.ui_state()["cars"][str(car)]["wrist_lock"] is False
+
+    @pytest.mark.parametrize("car", [1, 2])
+    def test_wrist_stays_center_at_wait(self, h, car):
+        h.manual(car)
+        h.hand((0, 0, 0, 0, 0), 40.0)
+        h.hand((1, 1, 1, 1, 1), -30.0)
+        assert h.c.cars[car].last_angles == FIST + [self.CENTER]
+        assert h.c.ui_state()["cars"][str(car)]["wrist_lock"] is True
+
+    def test_lock_off_after_arriving_at_cock(self, h):
+        self._at(h, 1, "storage_1")
+        h.cmd("goto", car=1, station="cock")          # 주행 자세 보낸 뒤 goto 기다리는 중: 고정 그대로
+        assert h.c.ui_state()["cars"]["1"]["wrist_lock"] is True
+        h.run(3.0)
+        assert h.c.cars[1].station == "cock"
+        h.start_hand(wrist=40.0)
+        h.hand((0, 0, 0, 0, 0), 40.0)
+        assert h.c.cars[1].last_angles[5] == self.CENTER + 40   # 콕에서는 다시 따라 함
+
+    def test_taught_steps_record_center_wrist(self, h):
+        h.fake_pi.add(1)
+        h.manual(1)
+        h.cmd("set_mode", car=1, mode="teach")
+        h.cmd("goto", car=1, station="storage_1")
+        h.run(1.0)
+        h.start_hand(wrist=40.0)
+        h.hand((1, 1, 1, 1, 1), 40.0)
+        step = h.c.cars[1].recorder.steps[-1]
+        assert step["type"] == "hand" and step["frames"]
+        assert all(f["angles"][5] == self.CENTER for f in step["frames"])   # 혼자 하기도 같은 손목
+
+
 # ============================================================== 9.7 놓기 경고
 class TestRelease:
     def _grip_at_wait(self, h):
@@ -794,8 +866,8 @@ class TestRelease:
 
     def test_open_at_non_release_station_holds_fingers(self, h):
         self._grip_at_wait(h)
-        h.hand((0.3, 0.3, 0.3, 0.3, 0.3), 20.0)       # 펴려 함 → 손가락은 쥔 채, 손목만 따라 감
-        assert h.hands(1) == [FIST + [110]]
+        h.hand((0.3, 0.3, 0.3, 0.3, 0.3), 20.0)       # 펴려 함 → 손가락은 쥔 채, 손목도 고정 (대기, 9.3)
+        assert h.hands(1) == []                       # 바뀐 것이 없어 보내지 않음
         st = h.c.ui_state()["cars"]["1"]
         assert st["hand_ctl"] == "release_hold" and "allow_release" in st["allowed"]
         assert h.log.of("release_hold")[0]["station"] == "wait_1"
@@ -913,13 +985,14 @@ class TestTeach:
         h.run(1.0)
         assert h.c.cars[1].station == "storage_2"
         h.start_hand()                                # 도착하면 잠김 → 손을 펴서 시작 (기록 안 됨)
-        h.hand((0, 0, 0, 0, 0), -30.0)                # 주행 자세(손목 90)와 달라야 보냄
+        h.hand(HALF, -30.0)                           # 보관함은 손목 고정: 손목 -30°는 무시
         h.now += 0.1
-        h.hand((1, 1, 1, 1, 1), -30.0)
+        h.hand((1, 1, 1, 1, 1), -30.0)                # 바이알 집기
         h.cmd("goto", car=1, station="bench_1")
         h.run(1.0)
         h.start_hand()                                # AiHand는 쥔 채: 편 손은 안 보냄
-        h.hand((1, 1, 1, 1, 1), -30.0)                # 주먹을 쥐면 손가락이 붙고 손목이 따라 감
+        h.hand((1, 1, 1, 1, 1), -30.0)                # 주먹을 쥐면 손가락이 붙음 (같은 모양이라 안 보냄)
+        h.hand((0, 0, 0, 0, 0), -30.0)                # 작업대에 놓기
         assert h.c.ui_state()["cars"]["1"]["recording_steps"] == 4
         h.cmd("record_end", car=1, name="분주 1회")
         assert h.mode(1) == "manual"
@@ -929,7 +1002,9 @@ class TestTeach:
         assert [s["type"] for s in steps] == ["goto", "hand", "goto", "hand"]
         assert steps[0]["station"] == STORAGE_ANY      # 보관함은 storage_*로 저장
         assert steps[2]["station"] == "bench_1"
-        assert [f["angles"] for f in steps[1]["frames"]] == [OPEN + [60], FIST + [60]]   # 주행 자세는 기록 안 함
+        center = CALIB["servos"][5]["center"]
+        assert [f["angles"] for f in steps[1]["frames"]] == [pose_fingers(HALF) + [center], FIST + [center]]   # 주행 자세는 기록 안 함
+        assert [f["angles"] for f in steps[3]["frames"]] == [OPEN + [center]]
         assert steps[1]["frames"][0]["dt"] == 0.0
         assert steps[1]["frames"][1]["dt"] == pytest.approx(0.1)
 

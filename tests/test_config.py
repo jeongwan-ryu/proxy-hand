@@ -133,6 +133,13 @@ def test_map_helpers(mp):
     assert mp.line_check_enabled() is False      # segment_s가 아직 0
 
 
+def test_wrist_follow_stations(mp):
+    """손목은 콕·측정기에서만 따라 함 (시스템 설계 9.3). 정거장을 모르면 고정."""
+    follow = {sid for sid in mp.stations if mp.wrist_follow(sid)}
+    assert follow == {"cock", "meter"}
+    assert mp.wrist_follow(None) is False and mp.wrist_follow("nowhere") is False
+
+
 # --- 틀린 맵을 막는지 ----------------------------------------------------------------
 
 @pytest.fixture
@@ -157,6 +164,8 @@ def broken(raw, fn):
     ("정지선 수와 정거장 수가 다름", lambda d: d["loops"].update(dispense=7)),
     ("마커 ID 겹침", lambda d: d["markers"].update(bench_id=1)),
     ("필드 빠짐", lambda d: d["vision"].pop("led_on_s")),
+    ("손목 따름 빠짐", lambda d: d["stations"][1].pop("wrist_follow")),
+    ("손목 따름 타입 틀림", lambda d: d["stations"][1].update(wrist_follow="yes")),
     ("타입 틀림", lambda d: d["drive_pose"].update(enabled="yes")),
     ("작업차 키가 숫자", lambda d: d.update(cars={1: d["cars"]["1"], 2: d["cars"]["2"]})),
 ])

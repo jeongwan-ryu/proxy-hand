@@ -280,6 +280,11 @@ class Control:
         return (car.n == self.selected and car.mode in ("manual", "teach") and car.link
                 and car.pi_state == "arrived" and car.calib is not None and car.pending_goto is None)
 
+    def wrist_locked(self, car: Car) -> bool:
+        """손을 따라 할 때 손목을 center에 고정하는지 (설계 9.3). 손목이 따르는 곳(map.yaml wrist_follow,
+        콕·측정기)에 도착해 있을 때만 False. 정거장을 모르거나 이동 중이면 고정."""
+        return not (car.pi_state == "arrived" and car.pending_goto is None and self.mp.wrist_follow(car.station))
+
     def _lock_hand(self, reason: str) -> None:
         """손 따라 하기 잠금: 다시 손을 펴야 시작 (설계 9.6)."""
         if self.gate.lock():
@@ -302,6 +307,9 @@ class Control:
         if car.last_angles is None and not self.gate.all_attached():
             return      # AiHand 모양을 모름: 손가락 5개가 모두 붙기(주먹) 전에는 아무것도 보내지 않음 (설계 9.6)
         wanted = pose.hand_to_servos(self.hand_fingers, self.hand_wrist, car.calib)  # type: ignore[arg-type]
+        if self.wrist_locked(car):
+            # 콕·측정기가 아니면 손목은 center 고정, 조종자 손목은 따르지 않음 (설계 9.3)
+            wanted = pose.lock_wrist(wanted, car.calib)  # type: ignore[arg-type]
         angles = self.gate.merge(wanted, car.last_angles)
         # 놓기 경고 (설계 9.7): 쥐고 있는데 놓는 곳이 아닌 곳에서 손을 펴면 손가락을 멈춤
         ev = self.gate.guard_release(angles, car.last_angles, fingers_r(angles, car.calib),  # type: ignore[arg-type]
@@ -877,7 +885,7 @@ class Control:
                 "result_pending": c.result_pending, "result_cycle": c.result_cycle,
                 "video_url": c.video_url, "allowed": self.allowed(c),
                 "stations": self.station_list[n],
-                "hand_ctl": self.hand_ctl(c),
+                "hand_ctl": self.hand_ctl(c), "wrist_lock": self.wrist_locked(c),
                 "aihand_fingers": fingers_r(c.last_angles, c.calib),
                 "hand_attached": list(self.gate.attached) if n == self.selected else [False] * 5,
             }
