@@ -39,6 +39,8 @@ class H:
 
     def __init__(self, tmp_path, calibs=None) -> None:
         self.mp = config.load_map()
+        # 속도 제한은 시험용으로 끔: map.yaml 값은 속도 시험으로 바뀌므로. 속도 제한은 TestSpeedLimit에서 켬
+        self.mp.hand_follow.update(finger_speed_dps=0, wrist_speed_dps=0)
         self.log = MemoryLog()
         self.store = TaskStore(tmp_path / "tasks")
         if calibs is None:
