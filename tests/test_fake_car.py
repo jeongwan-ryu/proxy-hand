@@ -9,7 +9,7 @@ import pytest
 
 from shared import config
 from shared import messages as m
-from tests.fakes.fake_car import FakeCar, FakeTrack, handle_command, map_config
+from tests.fakes.fake_car import FakeCar, FakeTrack, handle_command, map_config, parse_args, real_serial_car
 from tests.fakes.fake_control import FakeControl
 from tests.fakes.fake_line import CENTER, NOTHING, STOPLINE
 
@@ -164,3 +164,13 @@ def test_console_commands(rig, capsys):
     assert handle_command(cars, "foo 9")
     assert "명령:" in capsys.readouterr().out
     assert not handle_command(cars, "quit")
+
+
+def test_serial_car_option():
+    """진짜 AiHand(--serial)를 붙일 작업차를 고름 (기본 작업차 1)."""
+    assert real_serial_car(parse_args([])) is None                           # 둘 다 가짜
+    assert real_serial_car(parse_args(["--serial", "COM4"])) == 1
+    assert real_serial_car(parse_args(["--serial", "COM4", "--serial-car", "2"])) == 2
+    assert real_serial_car(parse_args(["--serial-car", "2"])) is None          # 포트가 없으면 가짜
+    with pytest.raises(SystemExit):
+        parse_args(["--serial", "COM4", "--serial-car", "3"])
