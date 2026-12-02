@@ -23,12 +23,13 @@ SENSOR_PINS = (13, 15, 11, 7)
 
 # 모터 보드 (I2C 0x16). 파이에서 smbus로 직접 움직여 확인한 방식:
 # 레지스터 1에 [왼쪽 방향, 왼쪽 속도, 오른쪽 방향, 오른쪽 속도] (방향 1 = 앞, 0 = 뒤), 레지스터 2에 [0] = 멈춤
+# 바퀴 값이 음수면 그 바퀴를 뒤로 돌림 (급하게 꺾을 때 제자리 회전, 시스템 설계 10.1)
 I2C_BUS = 1
 MOTOR_ADDR = 0x16
 REG_RUN = 0x01
 REG_STOP = 0x02
-FORWARD = 1
-MOTOR_MAX = 255     # 속도 값 범위 0~255
+FORWARD, BACKWARD = 1, 0
+MOTOR_MAX = 255     # 속도 값 범위 −255~255 (부호 = 방향)
 
 
 class RaspbotHW:
@@ -49,18 +50,23 @@ class RaspbotHW:
         return tuple(int(self._gpio.input(pin)) for pin in SENSOR_PINS)  # type: ignore[return-value]
 
     def drive(self, left: float, right: float) -> None:
-        cmd = (max(0, min(MOTOR_MAX, int(left))), max(0, min(MOTOR_MAX, int(right))))
+        """바퀴 값 −255~255. 음수 = 뒤로."""
+        cmd = (max(-MOTOR_MAX, min(MOTOR_MAX, int(left))), max(-MOTOR_MAX, min(MOTOR_MAX, int(right))))
         if cmd == self._last:
             return                          # 같은 값을 I2C로 계속 보내지 않음
         self._last = cmd
         if cmd == (0, 0):
             self._bus.write_i2c_block_data(MOTOR_ADDR, REG_STOP, [0])
         else:
-            self._bus.write_i2c_block_data(MOTOR_ADDR, REG_RUN, [FORWARD, cmd[0], FORWARD, cmd[1]])
+            self._bus.write_i2c_block_data(MOTOR_ADDR, REG_RUN, [_dir(cmd[0]), abs(cmd[0]), _dir(cmd[1]), abs(cmd[1])])
 
     def stop(self) -> None:
         self._last = None
         self.drive(0, 0)
+
+
+def _dir(value: int) -> int:
+    return FORWARD if value >= 0 else BACKWARD
 
 
 class SerialLink:

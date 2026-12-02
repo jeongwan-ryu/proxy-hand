@@ -138,6 +138,45 @@ def test_follow_turns_toward_line():
     assert motors[-4:] == [(80, 100), (100, 80), (40, 100), (100, 40)]
 
 
+def test_big_turn_reverses_inner_wheel_when_turn_big_exceeds_speed():
+    """turn_big > 속도면 안쪽 바퀴가 음수(뒤로) = 제자리 회전 (시스템 설계 10.1). 조금 꺾을 때는 0 아래로 안 감."""
+    core = make_core(car=dict(CAR, turn_big=150, turn_small=120))
+    at_wait(core)
+    cmd(core, m.GOTO, station="storage_3")
+    _, motors, _ = drive(core, route((STOPLINE, 3), (CENTER, 3), ((1, 1, 0, 0), 1), ((0, 0, 0, 1), 1),
+                                     ((0, 1, 0, 0), 1), (NOTHING, 1)), 0.0)
+    assert motors[-4:] == [(-50, 100), (100, -50), (0, 100), (0, 100)]   # 선 없음: 하던 대로
+
+
+class _FakeBus:
+    def __init__(self, bus: int) -> None:
+        self.writes = []
+
+    def write_i2c_block_data(self, addr, reg, data):
+        self.writes.append((addr, reg, list(data)))
+
+
+def test_raspbot_drive_sends_direction_per_wheel(monkeypatch):
+    """음수 바퀴 값 → 방향 0(뒤) + 크기. 범위 밖은 ±255로 자름."""
+    import sys
+    import types
+    gpio = types.SimpleNamespace(BOARD=10, IN=1, setwarnings=lambda *a: None, setmode=lambda *a: None,
+                                 setup=lambda *a: None, input=lambda pin: 0)
+    rpi = types.ModuleType("RPi")
+    rpi.GPIO = gpio
+    monkeypatch.setitem(sys.modules, "RPi", rpi)
+    monkeypatch.setitem(sys.modules, "RPi.GPIO", gpio)
+    monkeypatch.setitem(sys.modules, "smbus", types.SimpleNamespace(SMBus=_FakeBus))
+    from pi.car_service.hardware import MOTOR_ADDR, REG_RUN, REG_STOP, RaspbotHW
+    hw = RaspbotHW()
+    hw.drive(-55, 55)
+    hw.drive(300, -300)
+    hw.drive(0, 0)
+    assert hw._bus.writes[1:] == [(MOTOR_ADDR, REG_RUN, [0, 55, 1, 55]),
+                                  (MOTOR_ADDR, REG_RUN, [1, 255, 0, 255]),
+                                  (MOTOR_ADDR, REG_STOP, [0])]
+
+
 # --- 정지, 다시 가기 (6.2) -------------------------------------------------------
 
 def test_stop_at_station_then_resume_returns_to_arrived():

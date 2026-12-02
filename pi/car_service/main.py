@@ -129,7 +129,8 @@ class LineTracker:
         return self.c["speed_slow"] if self.slow else self.c["speed_normal"]
 
     def _follow(self, s: Tuple[int, int, int, int]) -> Motors:
-        """10.1 표. 선이 왼쪽에 있으면 왼쪽 바퀴를 느리게 (왼쪽으로 돎)."""
+        """10.1 표. 선이 왼쪽에 있으면 왼쪽 바퀴를 느리게 (왼쪽으로 돎).
+        많이 벗어났을 때는 0 아래로 자르지 않음: turn_big이 속도보다 크면 안쪽 바퀴가 뒤로 돌아 제자리에서 돎."""
         base, small, big = self._base(), self.c["turn_small"], self.c["turn_big"]
         l2, l1, r1, r2 = s
         if (l2, l1, r1, r2) == (0, 1, 1, 0):
@@ -139,9 +140,9 @@ class LineTracker:
         if (l2, l1, r1, r2) == (0, 0, 1, 0):
             return base, max(0.0, base - small)
         if l2 and not r1 and not r2:                       # 1100, 1000
-            return max(0.0, base - big), base
+            return base - big, base
         if r2 and not l1 and not l2:                       # 0011, 0001
-            return base, max(0.0, base - big)
+            return base, base - big
         return self._last if self._last != STOP else (base, base)   # 1001 같은 이상한 값: 하던 대로
 
     def _remember(self, cmd: Motors) -> Motors:
