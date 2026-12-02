@@ -1,6 +1,6 @@
 /* 조종 화면 스타일 — 색과 모양은 docs/design/control_screen_stitch.html 시안에서 가져옴.
    인터넷 없이 뜨도록 외부 글꼴·라이브러리를 쓰지 않는다.
-   기준: 폭 1536px·높이 약 730px(15인치 노트북, 배율 125%)에서 알림을 뺀 전부가 스크롤 없이 보임.
+   기준: 폭 1536px·높이 약 730px(15인치 노트북, 배율 125%)에서 알림 칸까지 전부 스크롤 없이 보임.
    폭 1280~1920px에서 옆 스크롤 없음 (설계 12장). */
 
 :root {
@@ -158,8 +158,12 @@ select:disabled { color: #475569; }
 }
 
 /* ---------- 큰 배치 ---------- */
-.main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.side { display: grid; gap: 10px; min-width: 0; }
+/* 3열: 작업차 두 대 | 맵 위 영상 (가장 크게) | 손 인식·알림. 세 열의 아래 끝을 맞춤 (stretch) */
+.main {
+  display: grid; gap: 12px; align-items: stretch;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, 0.75fr);
+}
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
 /* ---------- 작업차 칸 (큰 칸·작은 칸 공통) ---------- */
 .car { position: relative; overflow: hidden; padding-top: 12px; }
@@ -205,10 +209,7 @@ select:disabled { color: #475569; }
 .next { font-size: 13px; color: var(--muted); }
 .next b { color: var(--text); }
 
-/* 영상은 큰 칸 폭의 약 45% (4:3이라 높이도 같이 커짐). 빈칸이 생기지 않게 오른쪽에 상태·버튼·정거장 */
-.car-body { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: 12px; align-items: start; }
-.car-video { width: 100%; }
-.car-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* 상태 한 줄 (작업차 카메라 영상은 두지 않음: 라인트레이싱으로 바닥만 보임) */
 .status-line { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .status-line .k { color: var(--muted); }
 .st-title { margin-bottom: 6px; }
@@ -227,7 +228,7 @@ select:disabled { color: #475569; }
 .set-station select { flex: 0 1 180px; }
 
 .task-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.task-row select { flex: 1 1 140px; }
+.task-row select { flex: 1 1 70px; }
 .repeat { display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
 .divider { width: 1px; align-self: stretch; background: var(--border-2); margin: 0 4px; }
 .result-cycle { color: #FCD34D; font-weight: 700; font-size: 13px; white-space: nowrap; }
@@ -238,16 +239,9 @@ select:disabled { color: #475569; }
 }
 .inline-box input { flex: 1 1 auto; }
 
-/* ---------- 오른쪽 ---------- */
-.hand-row { display: flex; gap: 12px; align-items: flex-start; }
-.hand-video { flex: 0 0 160px; width: 160px; border-width: 3px; }
-.hand-video.seen { border-color: var(--good); }
-.hand-video.lost { border-color: var(--bad); }
-.hand-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.hand-note { color: var(--bad); font-weight: 600; font-size: 13px; min-height: 0; }
-.calib-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-
-.map-panel { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+/* ---------- 가운데: 맵 위 영상 (열 폭 가득) + 아래에 보관함 | 작업대 ---------- */
+.map-panel { display: flex; flex-direction: column; gap: 10px; }
+.map-panel .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .slots li { display: flex; justify-content: space-between; padding: 3px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; }
 .marker { font-weight: 700; }
@@ -261,9 +255,22 @@ select:disabled { color: #475569; }
 .small-btns .switch { margin-left: auto; }
 .mini.pending { box-shadow: 0 0 0 2px var(--warn); }
 
-/* ---------- 알림 (아래) ---------- */
-.alert-panel { margin-top: 12px; }
-.alerts { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: grid; gap: 4px; }
+/* ---------- 오른쪽: 손 인식 (내용만큼) + 알림 (남는 높이를 채움) ---------- */
+.hand-panel { display: flex; flex-direction: column; gap: 6px; }
+.hand-video { width: 100%; border-width: 3px; }
+.hand-video.seen { border-color: var(--good); }
+.hand-video.lost { border-color: var(--bad); }
+.hand-head { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+.hand-head .panel-title { margin: 0; }
+.hand-head #hand-calib { margin-left: auto; }
+.hand-note { color: var(--bad); font-weight: 600; font-size: 13px; }
+.hand-note:empty { display: none; }
+.calib-btns { display: flex; gap: 6px; }
+.calib-btns .btn { flex: 1; padding: 7px 4px; }
+
+/* 알림: 바로 앞과 같은 알림은 한 줄로 합침. 칸이 차면 칸 안에서만 스크롤 */
+.alert-panel { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; }
+.alerts { list-style: none; margin: 0; padding: 0; flex: 1 1 0; min-height: 0; overflow-y: auto; display: grid; gap: 4px; align-content: start; }
 .alerts li { display: flex; gap: 8px; padding: 4px 6px; border-left: 3px solid var(--dim); background: var(--panel-2); font-size: 13px; }
 .alerts li .time { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .alerts li .count { color: var(--warn); font-weight: 700; white-space: nowrap; }

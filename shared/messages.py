@@ -274,7 +274,6 @@ CAR_STATE_FIELDS: Dict[str, Check] = {          # ui/state 의 cars."1" 안
     "recording_steps": c_nullable(c_int(0)),
     "result_pending": c_bool,
     "result_cycle": c_nullable(c_int(1)),
-    "video_url": c_str,
     "allowed": c_list(c_str),
     "stations": c_list(c_obj({"id": STATION, "name": c_str})),
     "hand_ctl": c_enum(HAND_CTL_STATES),
