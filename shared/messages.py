@@ -278,6 +278,7 @@ CAR_STATE_FIELDS: Dict[str, Check] = {          # ui/state 의 cars."1" 안
     "allowed": c_list(c_str),
     "stations": c_list(c_obj({"id": STATION, "name": c_str})),
     "hand_ctl": c_enum(HAND_CTL_STATES),
+    "wrist_lock": c_bool,
     "aihand_fingers": c_nullable(c_list(c_range(0.0, 1.0), 5)),
     "hand_attached": c_list(c_bool, 5),
 }

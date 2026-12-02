@@ -233,6 +233,11 @@ class MapConfig:
         """AiHand가 쥔 것을 이 정거장에서 놓아도 되는지 (9.2 release). 정거장을 모르면 False."""
         return station_id is not None and station_id in self.stations and bool(self.stations[station_id]["release"])
 
+    def wrist_follow(self, station_id: Optional[str]) -> bool:
+        """이 정거장에서 AiHand 손목이 조종자 손목을 따르는지 (9.2 wrist_follow, 콕·측정기).
+        정거장을 모르면 False (손목 고정)."""
+        return station_id is not None and station_id in self.stations and bool(self.stations[station_id]["wrist_follow"])
+
     def wait_station(self, car: int) -> str:
         return self.cars[str(car)]["wait_station"]
 
@@ -281,6 +286,7 @@ def load_map(path: pathlib.Path = MAP_YAML) -> MapConfig:
         if "slot" in s:
             c.choice(s, "slot", (1, 2, 3), where)
         c.boolean(s, "release", where)
+        c.boolean(s, "wrist_follow", where)
     for name, count in loops.items():
         used = sum(1 for (lp, _) in seen_lines if lp == name)
         if used != count:
@@ -331,6 +337,8 @@ def load_map(path: pathlib.Path = MAP_YAML) -> MapConfig:
     c.number(hf, "catch_tol", "hand_follow", lo=0, hi=1.0)
     c.number(hf, "lost_lock_s", "hand_follow", lo=0)
     c.number(hf, "hold_r", "hand_follow", positive=True, hi=1.0)
+    c.number(hf, "finger_speed_dps", "hand_follow", lo=0)
+    c.number(hf, "wrist_speed_dps", "hand_follow", lo=0)
 
     au = c.obj(c.get(d, "auto", ""), "auto")
     for key in ("goto_timeout_s", "cock_hold_s", "condition_check_s"):

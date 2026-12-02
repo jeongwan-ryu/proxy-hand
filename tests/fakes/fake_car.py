@@ -11,6 +11,7 @@
 실행 (저장소 맨 위 폴더에서, 관제는 --network tests/fakes/network_local.yaml로 따로 실행):
     python -m tests.fakes.fake_car
     python -m tests.fakes.fake_car --serial COM4      # 작업차 1의 손 명령을 진짜 AiHand로
+    python -m tests.fakes.fake_car --serial COM4 --serial-car 2   # 작업차 2의 손 명령을 진짜 AiHand로 (작업차 1은 가짜)
     python -m tests.fakes.fake_car --segment 1        # 정지선 사이 1초 (빨리)
 
 콘솔 명령 (N = 작업차 번호 1 또는 2):
@@ -211,12 +212,19 @@ class FakeCar:
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="가짜 작업차 2대")
     ap.add_argument("--network", type=pathlib.Path, default=LOCAL_NETWORK, help="포트를 읽을 네트워크 설정")
-    ap.add_argument("--serial", help="작업차 1의 micro:bit 포트 (예: COM4). 없으면 가짜 micro:bit")
+    ap.add_argument("--serial", help="진짜 micro:bit 포트 (예: COM4). 없으면 두 작업차 모두 가짜 micro:bit")
+    ap.add_argument("--serial-car", type=int, choices=m.CAR_IDS, default=1,
+                    help="--serial의 진짜 AiHand를 붙일 작업차 (기본 1). 다른 작업차는 가짜 micro:bit")
     ap.add_argument("--segment", type=float, default=2.0, help="보통 속도로 정지선 사이를 가는 시간(초)")
     args = ap.parse_args(argv)
     if args.segment <= STOPLINE_S * 2:
         ap.error(f"--segment는 {STOPLINE_S * 2}초보다 커야 함")
     return args
+
+
+def real_serial_car(args: argparse.Namespace) -> Optional[int]:
+    """진짜 micro:bit(--serial)를 붙일 작업차 번호. --serial이 없으면 None (모두 가짜)."""
+    return args.serial_car if args.serial else None
 
 
 def handle_command(cars: Dict[int, FakeCar], line: str) -> bool:
@@ -262,7 +270,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     for n in m.CAR_IDS:
         port = net["cars"][str(n)]
         link = None
-        if n == 1 and args.serial:
+        if n == real_serial_car(args):
             from pi.car_service.hardware import SerialLink
             c = car_config(n, 50)
             link = SerialLink(args.serial, c["serial_baud"], c["serial_timeout_s"])

@@ -48,9 +48,11 @@ STREAM_PERIOD_S = 0.1        # 1초 10장
 STREAM_JPEG_QUALITY = 70
 CALIB_SAMPLE_FRAMES = 10     # [손 펴기 기록]/[주먹 기록] 때 평균 낼 최근 값 개수
 
-# 맞춤 전 기본값 [엄지 거리 비율, 검지~새끼 두 마디 각도 합(°)]. 화면 표시용. 맞춤 전에는 calibrated=false라 관제가 쓰지 않음
-DEFAULT_OPEN = [0.95, 350.0, 350.0, 350.0, 350.0]
-DEFAULT_FIST = [0.35, 160.0, 160.0, 160.0, 160.0]
+# 맞춤 전 기본값 [엄지 들어온 정도, 검지~새끼 세 관절 각도 합(°)]. 화면 표시용. 맞춤 전에는 calibrated=false라 관제가 쓰지 않음
+DEFAULT_OPEN = [-0.5, 520.0, 520.0, 520.0, 520.0]
+DEFAULT_FIST = [0.6, 290.0, 290.0, 290.0, 290.0]
+# 손 모양 재는 방법 번호 (operator.json "method"). 재는 방법이 바뀌면 올려서 예전 맞춤 값을 쓰지 않게 함
+OPERATOR_METHOD = 2
 
 # 손가락별 관절 번호 (설계 9.2 그림): 뿌리, 가운데 두 마디, 끝
 FINGER_JOINTS = {"index": (5, 6, 7, 8), "middle": (9, 10, 11, 12), "ring": (13, 14, 15, 16), "pinky": (17, 18, 19, 20)}
@@ -73,30 +75,45 @@ def angle(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
     return math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(v1, v2)) / n))))
 
 
-def raw_values(p: np.ndarray) -> List[float]:
-    """관절 점 21개 (21×3) → [엄지 거리 비율, 검지, 중지, 약지, 새끼 두 마디 각도 합].
-    편 손이면 각도 합이 약 360°, 쥐면 작아짐. 엄지는 엄지 끝(4)~검지 뿌리(5) 거리 ÷ 손 크기(0~9 거리)."""
+def palm_dir(p: np.ndarray, side: str) -> np.ndarray:
+    """손바닥이 향하는 방향 (길이 1). 좌표는 MediaPipe 기준(x 오른쪽, y 아래, z 카메라에서 멀어지는 쪽), 거울 사진 기준.
+    cross(5−0, 17−0)은 오른손이면 손등 쪽, 왼손이면 손바닥 쪽을 가리키므로 오른손은 부호를 뒤집는다."""
+    normal = np.cross(p[5] - p[0], p[17] - p[0])
+    if side == "right":
+        normal = -normal
+    n = float(np.linalg.norm(normal))
+    return normal / n if n > 0.0 else np.array([0.0, 0.0, -1.0])
+
+
+def raw_values(p: np.ndarray, side: str) -> List[float]:
+    """관절 점 21개 (21×3) → [엄지 들어온 정도, 검지, 중지, 약지, 새끼 세 관절 각도 합].
+
+    엄지: 검지 뿌리(5)에서 엄지 끝(4)까지를 두 방향으로 재서 더하고 손 크기(0~9 거리)로 나눔.
+          ① 새끼 쪽(5→17 방향)으로 간 거리 ② 손바닥 앞쪽(손바닥이 향하는 방향)으로 나온 거리.
+          엄지를 벌리면 작고(바깥쪽이라 −), 주먹이면 엄지 끝이 손바닥 안쪽·굽은 손가락 위로 와서 커짐.
+    손가락: 뿌리·가운데·끝 관절의 각도 합. 검지라면 angle(0,5,6) + angle(5,6,7) + angle(6,7,8).
+            편 손이면 약 520°, 쥐면 작아짐. 뿌리 관절만 굽혀도 값이 바뀜."""
     size = float(np.linalg.norm(p[9] - p[0])) or 1e-6
-    thumb = float(np.linalg.norm(p[4] - p[5])) / size
-    bends = [angle(p[a], p[b], p[c]) + angle(p[b], p[c], p[d]) for a, b, c, d in FINGER_JOINTS.values()]
+    across = p[17] - p[5]
+    across = across / (float(np.linalg.norm(across)) or 1e-6)
+    rel = p[4] - p[5]
+    thumb = (float(np.dot(rel, across)) + float(np.dot(rel, palm_dir(p, side)))) / size
+    bends = [angle(p[0], p[a], p[b]) + angle(p[a], p[b], p[c]) + angle(p[b], p[c], p[d])
+             for a, b, c, d in FINGER_JOINTS.values()]
     return [thumb] + bends
 
 
 def wrist_deg(p: np.ndarray, side: str) -> float:
     """손목 좌우 회전(°), −90~+90. 0 = 손바닥이 카메라를 봄, + = 조종자 기준 오른쪽으로 돌림.
-
-    좌표는 MediaPipe 기준(x 오른쪽, y 아래, z 카메라에서 멀어지는 쪽), 거울로 뒤집은 사진 기준.
-    cross(5−0, 17−0)은 오른손이면 손등 쪽, 왼손이면 손바닥 쪽을 가리키므로 오른손은 부호를 뒤집어
-    항상 "손바닥이 향하는 방향"으로 맞춘다. 거울 사진에서는 조종자의 오른쪽이 사진의 오른쪽(+x)이다."""
-    normal = np.cross(p[5] - p[0], p[17] - p[0])
-    if side == "right":
-        normal = -normal
+    거울 사진에서는 조종자의 오른쪽이 사진의 오른쪽(+x)이다."""
+    normal = palm_dir(p, side)
     deg = math.degrees(math.atan2(float(normal[0]), float(-normal[2])))
     return max(-90.0, min(90.0, deg))
 
 
 def to_ratio(values: Sequence[float], open_v: Sequence[float], fist_v: Sequence[float]) -> List[float]:
-    """r = (편 값 − 지금 값) ÷ (편 값 − 쥔 값)을 0~1로 자름. 0 = 편 상태, 1 = 쥔 상태."""
+    """r = (편 값 − 지금 값) ÷ (편 값 − 쥔 값)을 0~1로 자름. 0 = 편 상태, 1 = 쥔 상태.
+    엄지처럼 쥘수록 값이 커지는 것도 같은 식으로 됨 (분모의 부호가 같이 바뀜)."""
     out = []
     for v, o, f in zip(values, open_v, fist_v):
         span = o - f
@@ -114,7 +131,11 @@ class Operator:
         self.fist: Optional[List[float]] = None
         saved = config.load_operator(calib_dir)
         if saved is not None:
-            self.open, self.fist = list(saved["open"]), list(saved["fist"])
+            if saved.get("method") == OPERATOR_METHOD:
+                self.open, self.fist = list(saved["open"]), list(saved["fist"])
+            else:
+                print("손 맞춤 값(operator.json)이 예전 방법으로 잰 것이라 쓰지 않음 → [손 펴기 기록]·[주먹 기록]을 다시 하세요",
+                      flush=True)
 
     @property
     def calibrated(self) -> bool:
@@ -146,7 +167,7 @@ class Operator:
     def _save(self, path: pathlib.Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {"measured": datetime.datetime.now().isoformat(timespec="seconds"),
-                "open": self.open, "fist": self.fist}
+                "method": OPERATOR_METHOD, "open": self.open, "fist": self.fist}
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
@@ -226,7 +247,7 @@ class HandState:
         # 각도는 실제 크기(미터) 좌표로 잰다: 사진 좌표는 가로·세로 축척이 달라 각도가 틀어짐
         world = np.array([[p.x, p.y, p.z] for p in result.hand_world_landmarks[idx]], dtype=float)
         self.image_points = [(p.x, p.y) for p in result.hand_landmarks[idx]]
-        raw = raw_values(world)
+        raw = raw_values(world, self.side)
         self.recent_raw.append(raw)
         self.raw = self.raw_smooth.add(raw)
         self.wrist = round(self.wrist_smooth.add([wrist_deg(world, self.side)])[0], 1)

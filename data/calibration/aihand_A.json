@@ -1,6 +1,6 @@
 {
   "name": "aihand_A",
-  "measured": "2026-11-20T12:56:47",
+  "measured": "2026-11-24T16:42:13",
   "margin_deg": 5,
   "servos": [
     {
@@ -38,8 +38,8 @@
       "part": "wrist",
       "min": 0,
       "max": 180,
-      "center": 90
+      "center": 10
     }
   ],
-  "drive_wrist": 90
+  "drive_wrist": 10
 }

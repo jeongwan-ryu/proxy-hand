@@ -52,24 +52,64 @@ def left_of(p: np.ndarray) -> np.ndarray:
 
 # --- 굽힘 ---------------------------------------------------------------
 
-def test_open_hand_bend_near_360():
-    raw = hs.raw_values(right_hand(0.0))
-    assert all(v > 350 for v in raw[1:])
+def open_fist_ratio(values):
+    """오른손 편 손·주먹으로 맞춘 뒤의 굽힘 정도."""
+    o, f = hs.raw_values(right_hand(0.0), "right"), hs.raw_values(right_hand(1.0), "right")
+    return hs.to_ratio(values, o, f)
+
+
+def test_open_hand_bend_near_520():
+    raw = hs.raw_values(right_hand(0.0), "right")
+    assert all(500 < v < 545 for v in raw[1:])     # 뿌리 약 160° + 가운데 180° + 끝 180°
 
 
 def test_fist_bend_much_smaller():
-    open_raw, fist_raw = hs.raw_values(right_hand(0.0)), hs.raw_values(right_hand(1.0))
-    for o, f in zip(open_raw, fist_raw):
-        assert f < o
-    assert all(v < 200 for v in fist_raw[1:])
+    fist = hs.raw_values(right_hand(1.0), "right")
+    assert all(v < 300 for v in fist[1:])
+
+
+def test_thumb_grows_when_closing_and_has_wide_range():
+    # 엄지는 쥘수록 값이 커짐 (손바닥 안쪽으로 들어옴). 편 손과 주먹의 차이가 손 크기의 절반 넘게 벌어져야 함
+    t_open = hs.raw_values(right_hand(0.0), "right")[0]
+    t_fist = hs.raw_values(right_hand(1.0), "right")[0]
+    assert t_open < 0 < t_fist
+    assert t_fist - t_open > 0.5
 
 
 def test_ratio_after_calibration():
-    open_raw, fist_raw = hs.raw_values(right_hand(0.0)), hs.raw_values(right_hand(1.0))
-    half = hs.raw_values(right_hand(0.5))
+    open_raw, fist_raw = hs.raw_values(right_hand(0.0), "right"), hs.raw_values(right_hand(1.0), "right")
+    half = hs.raw_values(right_hand(0.5), "right")
     assert hs.to_ratio(open_raw, open_raw, fist_raw) == [0.0] * 5
     assert hs.to_ratio(fist_raw, open_raw, fist_raw) == [1.0] * 5
     assert all(0.2 < r < 0.8 for r in hs.to_ratio(half, open_raw, fist_raw))
+
+
+def test_root_joint_only_bend_is_seen():
+    # 검지를 뿌리 관절에서만 70° 굽힘 (가운데·끝은 곧음). 예전 방법(두 관절)은 0으로 읽었음
+    p = right_hand(0.0)
+    a = math.radians(70)
+    d = np.array([0.0, -math.cos(a), -math.sin(a)])
+    for k in range(1, 4):
+        p[5 + k] = p[5] + 0.025 * k * d
+    r = open_fist_ratio(hs.raw_values(p, "right"))
+    assert r[1] > 0.2
+    assert r[2:] == [0.0, 0.0, 0.0]                 # 다른 손가락은 그대로
+
+
+def test_thumb_beside_index_is_not_read_as_closed():
+    # 손을 펴고 엄지를 검지 옆에 붙임. 예전 방법(엄지 끝~검지 뿌리 거리)은 "엄지 쥠"(1.0)으로 읽었음
+    p = right_hand(0.0)
+    p[4] = [-0.035, 0.03, 0.0]
+    r = open_fist_ratio(hs.raw_values(p, "right"))
+    assert 0.0 < r[0] < 0.95
+    assert r[1:] == [0.0] * 4
+
+
+@pytest.mark.parametrize("curl", [0.0, 0.5, 1.0])
+def test_left_hand_same_as_mirrored_right(curl):
+    right = hs.raw_values(right_hand(curl), "right")
+    left = hs.raw_values(left_of(right_hand(curl)), "left")
+    assert left == pytest.approx(right, abs=1e-6)
 
 
 def test_ratio_clamped_and_safe():
@@ -148,6 +188,22 @@ def test_operator_calibration_saved_and_reloaded(tmp_path):
     assert hs.Operator(tmp_path).calibrated                     # 다시 켜도 유지
     op.apply("reset", None)
     assert not op.calibrated and config.load_operator(tmp_path) is None
+
+
+def test_operator_saves_method_and_ignores_old_file(tmp_path):
+    op = hs.Operator(tmp_path)
+    st = hs.HandState(LAPTOP, op)
+    st.update(_result(right_hand(0.0)))
+    op.apply("open", st.calib_sample())
+    st.update(_result(right_hand(1.0)))
+    op.apply("fist", st.calib_sample())
+    assert config.load_operator(tmp_path)["method"] == hs.OPERATOR_METHOD
+
+    # 예전 방법으로 잰 파일 ("method" 없음): 읽지 않고 맞춤 안 된 것으로 시작
+    (tmp_path / "operator.json").write_text(
+        '{"measured": "2026-11-23T15:01:40", "open": [0.589, 317.6, 318.3, 333.2, 319.1],'
+        ' "fist": [0.547, 196.8, 166.9, 189.2, 183.4]}', encoding="utf-8")
+    assert not hs.Operator(tmp_path).calibrated
 
 
 def test_hand_state_fields_are_valid_message(tmp_path):

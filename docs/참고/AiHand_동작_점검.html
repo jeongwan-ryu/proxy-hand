@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 원본: Claude 설명 페이지 https://claude.ai/artifact/3ZfSBLV6rTPJ2qDfjEsFjk (2026-11-26). 3D는 인터넷 연결 필요(three.js r128 CDN) -->
+<title>AiHand 동작 점검</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<style>
+/* 레이아웃: 질문 4개를 위에서 아래로. 각 장은 왼쪽 설명 + 오른쪽 3D (좁으면 위아래) */
+:root{
+  --bg:#EEF1EF; --panel:#F8FAF9; --fg:#18201E; --muted:#5B6865; --line:#D3DAD7;
+  --accent:#0E7C6B; --warn:#C2461F; --scene:#E3E8E6; --ground:#CBD3D0;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111615; --panel:#172020; --fg:#E2E8E6; --muted:#93A19D; --line:#2A3533;
+  --accent:#3CC2A8; --warn:#F07A50; --scene:#1A2322; --ground:#2A3532; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111615; --panel:#172020; --fg:#E2E8E6; --muted:#93A19D; --line:#2A3533;
+  --accent:#3CC2A8; --warn:#F07A50; --scene:#1A2322; --ground:#2A3532; color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.65}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+h1{font-size:1.75rem;line-height:1.3;margin:0 0 6px;text-wrap:balance}
+h2{font-size:1.3rem;line-height:1.35;margin:0 0 10px;text-wrap:balance}
+h3{font-size:1rem;margin:18px 0 6px}
+p{margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 22px;max-width:70ch}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:36px}
+.summary a{display:block;text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.summary a:hover,.summary a:focus-visible{border-color:var(--accent);outline:none}
+.summary .q{font-family:var(--mono);font-size:.78rem;color:var(--accent);letter-spacing:.04em}
+.summary b{display:block;margin:4px 0 4px;font-size:.98rem}
+.summary span{color:var(--muted);font-size:.9rem}
+section{border-top:1px solid var(--line);padding-top:28px;margin-top:28px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.text{min-width:0;max-width:66ch}
+.text ul,.text ol{margin:0 0 10px;padding-left:1.25em}
+.text li{margin:3px 0}
+.viz{position:sticky;top:12px;min-width:0}
+@media (max-width:860px){.viz{position:static}}
+.stage{position:relative;height:400px;border-radius:8px;overflow:hidden;background:var(--scene);border:1px solid var(--line)}
+.stage canvas{display:block;width:100%;height:100%;cursor:grab}
+.cap{position:absolute;left:10px;right:10px;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:.88rem;pointer-events:none}
+.hint{position:absolute;top:8px;right:10px;font-size:.75rem;color:var(--muted);pointer-events:none}
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button{font:inherit;font-size:.85rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:.82rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-family:var(--mono);font-size:.75rem;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-right:6px}
+.tag.cause{color:var(--warn)}
+.tag.ok{color:var(--accent)}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:6px;padding:10px 12px;margin:12px 0;font-size:.92rem}
+.readout{width:100%;border-collapse:collapse;margin-top:10px;font-size:.85rem}
+.readout th,.readout td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.readout th{color:var(--muted);font-weight:600;font-size:.78rem}
+.bar{position:relative;height:8px;border-radius:4px;background:var(--line);min-width:60px}
+.bar>div{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--accent)}
+.bar.now>div{background:var(--warn)}
+.tblwrap{overflow-x:auto}
+code{font-family:var(--mono);font-size:.86em;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AiHand 동작 점검: 손 인식, 바이알, 콕, 버튼</h1>
+  <p class="sub">2026-11-26 노트북 혼자 시험 중 나온 질문 4개에 대한 답과, 그 뒤 정한 내용(2026-11-26)입니다. 3D 그림은 끌어서 돌려 볼 수 있습니다. 크기는 1칸 = 1cm로 대략 맞췄습니다(바이알 26×60mm).</p>
+
+  <nav class="summary" aria-label="요약">
+    <a href="#q1"><span class="q">질문 1 · 손 인식</span><b>엄지 재는 방법이 틀렸고, 손가락은 뿌리 관절을 안 잼</b><span>주먹과 편 손만 값 차이가 커서 그 둘만 잘 됐음. 2026-11-26 고침(커밋 73c23d2).</span></a>
+    <a href="#q2"><span class="q">질문 2 · 바이알</span><b>가능함. 바이알이 빨간 곳에 오게 받침을 만들기</b><span>바이알을 눕혀 가로 받침에 두면 높이·옆 위치는 받침이, 앞뒤 오차는 바이알 길이가 받아 줌. 받침 높이·간격은 미션맵에서 시험한 뒤 정함.</span></a>
+    <a href="#q3"><span class="q">질문 3 · 콕</span><b>쥐지 말고, 편 손가락을 홈에 끼워 손목으로 돌리기</b><span>콕을 손 위에 거꾸로 다는 기획서 방법을 그대로 두고 손잡이만 바꿈.</span></a>
+    <a href="#q4"><span class="q">질문 4 · 버튼</span><b>A(검지를 굽혀 누름)로 정함. 남은 걱정은 누르는 힘</b><span>버튼 없이 주방 저울이나 남는 키보드로 먼저 시험 가능.</span></a>
+  </nav>
+
+  <!-- 1 -->
+  <section id="q1">
+    <div class="grid">
+      <div class="text">
+        <h2>1. 주먹·편 손만 잘 되는 이유</h2>
+        <p>손 인식 서비스(<code>laptop/hand_service/main.py</code>)가 손가락마다 숫자 하나를 재고, [손 펴기 기록]·[주먹 기록] 때의 숫자 사이 어디쯤인지로 AiHand를 움직입니다. 두 기록 사이 차이가 작은 손가락은 조금만 흔들려도 0과 1 사이를 오갑니다.</p>
+
+        <h3><span class="tag cause">원인 1</span>엄지: 재는 것이 "굽힘"이 아니라 "벌림"</h3>
+        <p>예전에는 <b>엄지 끝 ↔ 검지 뿌리 거리</b>를 쟀습니다. 그런데 주먹을 쥐면 엄지 끝이 굽은 검지·중지 위에 얹혀서, 이 거리가 편 손일 때와 거의 같습니다.</p>
+        <div class="tblwrap"><table class="readout">
+          <tr><th>보연 님 손 맞춤 값 (operator.json)</th><th>편 손</th><th>주먹</th><th>차이</th></tr>
+          <tr><td>엄지 (거리 비율)</td><td class="num">0.589</td><td class="num">0.547</td><td class="num" style="color:var(--warn)">0.042 (7%)</td></tr>
+          <tr><td>검지 (두 관절 각도 합)</td><td class="num">317.6°</td><td class="num">196.8°</td><td class="num">120.8° (38%)</td></tr>
+        </table></div>
+        <p style="margin-top:10px">엄지는 값이 0.01만 흔들려도 AiHand 엄지가 약 25% 움직입니다. 또 손을 펴면서 엄지를 검지 옆에 붙이면 거리가 짧아져 <b>"엄지를 쥠"</b>으로 읽힙니다. 오른쪽에서 [손 폄 (엄지 붙임)]을 눌러 보세요.</p>
+
+        <h3><span class="tag cause">원인 2</span>검지~새끼: 뿌리 관절을 안 잼</h3>
+        <p>손가락마다 관절이 3개인데, 예전에는 <b>가운데·끝 관절 2개의 각도만</b> 더했습니다. 손가락 하나만 굽힐 때 사람은 주로 뿌리 관절을 씁니다. 그러면 숫자가 거의 안 바뀝니다. 오늘 기록(hand.jsonl, 4390줄)을 보면 <b>"검지 하나만 굽힘"은 0번</b> 나왔습니다.</p>
+
+        <h3><span class="tag">원인 3 (덜 확실)</span>손바닥이 웹캠을 보면 굽힘이 앞뒤 움직임이 됨</h3>
+        <p>손바닥을 웹캠 쪽으로 하면 손가락을 굽힐 때 손끝이 웹캠 쪽으로 다가옵니다. 웹캠은 앞뒤 거리를 직접 못 보고 MediaPipe가 짐작합니다. 주먹처럼 손 전체가 바뀌면 잘 짐작하지만, 손가락 하나는 덜 정확합니다.</p>
+
+        <h3><span class="tag ok">고친 것</span>2026-11-26, 커밋 73c23d2</h3>
+        <ol>
+          <li><b>엄지:</b> "엄지 끝이 손바닥 앞으로, 새끼 쪽으로 얼마나 들어왔나"로 바꿈. 오른쪽 표의 "고친 뒤" 줄.</li>
+          <li><b>검지~새끼:</b> 뿌리 관절 각도도 더해 관절 3개를 잼.</li>
+          <li>operator.json에 <code>"method": 2</code>를 같이 저장. 이 표시가 없는 예전 값은 쓰지 않으므로 [손 펴기 기록]·[주먹 기록]을 다시 함. <b>[손 펴기 기록]과 손 펴서 시작은 엄지를 벌린 채로.</b></li>
+          <li><code>docs/04</code> 9.2, <code>docs/05</code> 9.6도 같은 커밋에서 고침.</li>
+        </ol>
+        <p><b>확인 결과:</b> <code>--show</code> 창에서 검지만 굽히면 0.6까지 올라감(예전에는 0 근처). 편 손·주먹·엄지·검지만 펴기도 기대대로였고, AiHand로 손가락 하나씩 따라 하기와 검지만 펴기도 됨.</p>
+        <p style="color:var(--muted);font-size:.9rem">원인이 아닌 것: 속도 제한(180°/s), 떨림 줄이기(5장 평균), 2° 미만 안 보냄. 모두 늦게 따라오게 할 뿐 모양을 틀리게 하지는 않습니다.</p>
+      </div>
+      <div class="viz">
+        <div class="stage" id="v1"><span class="hint">끌어서 돌리기</span><div class="cap" id="c1"></div></div>
+        <div class="ctrl" id="b1"></div>
+        <div class="legend">
+          <span><i style="background:var(--warn)"></i>예전 엄지 값 = 이 선 길이</span>
+          <span><i style="background:#E8A33A"></i>검지 뿌리 관절 (예전엔 안 잼, 지금은 잼)</span>
+          <span><i style="background:var(--accent)"></i>검지 가운데·끝 관절 (예전부터 잼)</span>
+          <span><i style="background:#8a949a"></i>웹캠 (앞쪽)</span>
+        </div>
+        <div class="tblwrap"><table class="readout" aria-live="polite">
+          <tr><th></th><th>예전 계산 → AiHand 쥔 정도</th><th></th><th>고친 뒤</th><th></th></tr>
+          <tr><td>엄지</td><td><div class="bar now"><div id="r_t_now"></div></div></td><td class="num" id="n_t_now"></td><td><div class="bar"><div id="r_t_new"></div></div></td><td class="num" id="n_t_new"></td></tr>
+          <tr><td>검지</td><td><div class="bar now"><div id="r_i_now"></div></div></td><td class="num" id="n_i_now"></td><td><div class="bar"><div id="r_i_new"></div></div></td><td class="num" id="n_i_new"></td></tr>
+        </table></div>
+        <p style="font-size:.8rem;color:var(--muted);margin-top:6px">이 그림의 손으로 [손 폄 (엄지 벌림)]과 [주먹]을 손 맞춤 값으로 삼아 계산함. 0% = 편 각도, 100% = 쥔 각도.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section id="q2">
+    <div class="grid">
+      <div class="text">
+        <h2>2. 놓여 있는 바이알을 집을 수 있나</h2>
+        <p><b>됩니다.</b> 다만 순서를 바꿔 생각해야 합니다. 작업차에는 팔이 없어서 손을 바이알 쪽으로 뻗을 수 없습니다. 그래서 <b>작업차가 멈췄을 때 바이알이 이미 빨간 곳(손바닥 아래쪽)에 와 있도록 받침을 만듭니다.</b> 지금 사람이 손바닥에 대 주는 일을 받침이 대신합니다.</p>
+
+        <h3>손이 세워져 있으면 바이알은 눕혀야 잡힘</h3>
+        <p>AiHand는 손가락이 위를 향하고 손바닥이 차의 오른쪽을 보게 답니다(설계 HW-05). 이렇게 세운 손이 주먹을 쥐면 손가락은 <b>손바닥을 가로지르는 물건</b>을 감쌉니다. 바이알을 세워 두면 손가락 하나 폭에만 닿습니다. 그래서 바이알을 <b>작업차가 가는 방향으로 눕힌 채</b> 받침에 둡니다.</p>
+
+        <h3>가로 받침이 맞춰 주는 것</h3>
+        <ul>
+          <li><b>높이:</b> 받침 높이 = 바이알 가운데가 빨간 곳 높이에 오게.</li>
+          <li><b>옆 거리:</b> 받침의 손바닥 쪽 턱을 낮게 해서 바이알이 손바닥에 닿거나 2~3mm 떨어지게.</li>
+          <li><b>앞뒤 (멈춤 오차):</b> 바이알이 6cm로 길고 손바닥 폭이 약 8cm라, 작업차가 앞뒤로 1~2cm 덜 가거나 더 가도 바이알 어딘가는 손바닥 앞에 있습니다.</li>
+          <li><b>꺼내기:</b> 받침 앞쪽(작업차가 떠나는 쪽)을 열어 둡니다. 쥔 채 출발하면 바이알이 받침 위를 미끄러져 나옵니다. 들어 올릴 필요가 없습니다.</li>
+          <li><b>놓기:</b> 작업대·측정기도 같은 높이의 가로 받침이나 가로로 긴 투입구(약 70×35mm)로 하면, 손을 펴는 자리에서 바로 내려앉습니다.</li>
+        </ul>
+        <p>빨간 곳에서만 잡히는 폭을 넓히려면 빨간 곳에 스펀지나 고무 패드(3~5mm)를 붙여 보세요. 손바닥 면이 바이알 쪽으로 나와 손가락이 덜 굽혀도 꽉 쥐게 됩니다.</p>
+
+        <div class="note"><b>정함 (2026-11-26): 가로 받침.</b> 설계 HW-10은 "평평한 바닥 + 낮은 테두리" 받침입니다. 가로 받침으로 바꾸면 바이알이 누운 채 마커를 가리는지(가리면 "있음"이라 괜찮음)와 투입구 모양을 같이 정해야 합니다. 정완 님과 정할 일입니다.</div>
+
+        <h3>미션맵에서 할 시험 (받침 치수 정하기)</h3>
+        <ol>
+          <li>AiHand를 실제로 달 방향(손가락 위, 손바닥 옆)으로 세움.</li>
+          <li>비슷한 물건을 눕혀 책·상자를 쌓은 위에 두고, 손바닥 옆에 붙임.</li>
+          <li>주먹 → 잡히면 <b>바닥에서 물건 가운데까지 높이</b>, <b>손바닥과의 간격</b>, <b>손목 받침 기준 앞뒤로 몇 cm까지 잡히는지</b> 3개를 잼.</li>
+          <li>잡은 채 AiHand를 앞으로 밀어 물건이 받침에서 미끄러져 나오는지 봄.</li>
+        </ol>
+        <p style="color:var(--muted);font-size:.9rem">사진 한 장으로 본 것이라, 실제 장착 방향이 다르면(손가락이 앞을 향하게 눕혀 단다면) 바이알은 세워 두는 쪽이 맞습니다. 위 시험 3번 숫자로 정하면 됩니다.</p>
+      </div>
+      <div class="viz">
+        <div class="stage" id="v2"><span class="hint">끌어서 돌리기</span><div class="cap" id="c2"></div></div>
+        <div class="ctrl"><button id="p2" aria-pressed="false">멈춤</button></div>
+        <div class="legend"><span><i style="background:var(--warn)"></i>잡히는 곳 (사진의 빨간 곳)</span><span><i style="background:#c9b48a"></i>가로 받침 (보관함 칸 → 작업대)</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section id="q3">
+    <div class="grid">
+      <div class="text">
+        <h2>3. 콕은 무엇을 잡고 돌리나</h2>
+        <p>기획서 6장에 이미 설치 방법이 있습니다. <b>콕을 손 바로 위에 거꾸로 달아서, 콕이 도는 축과 AiHand 손목이 도는 축을 맞춤.</b> 손목이 제자리에서 90° 돌면 콕도 90° 돕니다. 남은 문제는 손과 콕 손잡이를 어떻게 이을지입니다.</p>
+
+        <h3>정함: 편 손가락을 홈에 끼우기 (쥐지 않음)</h3>
+        <p>콕 손잡이 아래에 판 두 장으로 된 <b>홈 틀</b>을 붙입니다. 판 사이 틈은 손가락 두께보다 넓고, 작업차가 들어오는 쪽은 열려 있습니다.</p>
+        <ol>
+          <li>손을 편 채 도착 → 펴진 손가락 4개가 홈 사이로 들어감.</li>
+          <li>손목을 돌림 → 손가락이 판을 밀어 홈 틀과 콕이 같이 돎 → LED 켜짐.</li>
+          <li>1초 뒤 손목을 되돌림 → 콕 닫힘. 홈이 처음 방향이라 그대로 떠날 수 있음.</li>
+        </ol>
+        <p>이 방법을 고른 이유:</p>
+        <ul>
+          <li>질문 2에서 본 것처럼 <b>잡히는 곳은 손바닥 아래쪽뿐</b>입니다. 기획서의 "연장판 집기"는 판이 손 위쪽에 있어 잘 안 잡힐 가능성이 큽니다.</li>
+          <li>펴진 손가락은 서보가 그 각도로 붙들고 있어서 단단합니다. 쥔 것을 놓칠 일이 없습니다.</li>
+          <li>들어가고 나올 때 작업차가 달리기만 하면 됩니다. 손 동작은 손목 돌리기 하나라 가르치기도 쉽습니다.</li>
+        </ul>
+
+        <h3>홈 틀 크기 정하는 법</h3>
+        <ul>
+          <li><b>판 사이 틈</b> = 손가락 두께 + 양쪽 1cm. 작업차가 앞뒤로 1cm 덜 가서 축이 어긋나도, 90° 돌 때 그 1cm가 옆으로 바뀌어 틈 안에 들어갑니다.</li>
+          <li><b>판 길이</b> = 손 폭(약 8cm)보다 2~3cm 길게.</li>
+          <li><b>판 높이</b> = 손가락 위쪽 절반만 걸치게. 엄지에는 닿지 않게.</li>
+        </ul>
+
+        <div class="note"><b>먼저 확인할 것 2가지</b><br>① 콕을 손으로 돌릴 때 드는 힘. 뻑뻑하면 손목 서보가 못 돌릴 수 있습니다. ② AiHand 손목은 10°→175° <b>한쪽으로만</b> 돕니다(1b 보정). 콕이 열리는 방향을 그쪽으로 맞춰 답니다.</div>
+
+        <h3>콕 없이 지금 해 볼 시험</h3>
+        <p>골판지로 홈 틀을 만들어 다른 사람이 AiHand 위에서 들고 있고(가운데를 손가락으로 잡아 돌 수 있게), 6장 콕 시험의 "펜 쥐기" 대신 손을 편 채 손목만 돌려 봅니다. 홈 틀이 같이 도는지, 손가락이 휘거나 서보가 소리를 내지 않는지 봅니다.</p>
+        <p style="color:var(--muted);font-size:.9rem">다른 방법: 바이알 굵기의 둥근 막대를 콕에 매달아 손바닥 아래쪽(빨간 곳)에 오게 하고 쥐어서 돌리기. 바이알과 같은 동작이지만, 막대를 매다는 틀이 손가락 감는 길을 막지 않게 만들기가 까다롭습니다.</p>
+      </div>
+      <div class="viz">
+        <div class="stage" id="v3"><span class="hint">끌어서 돌리기</span><div class="cap" id="c3"></div></div>
+        <div class="ctrl"><button id="p3" aria-pressed="false">멈춤</button></div>
+        <div class="legend"><span><i style="background:#c9b48a"></i>콕 고정대 + 홈 틀</span><span><i style="background:#3fbf6f"></i>콕 LED</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section id="q4">
+    <div class="grid">
+      <div class="text">
+        <h2>4. 검지 하나로 버튼 누르기</h2>
+        <p><b>모양은 이미 나옵니다.</b> 오늘 기록에서 "검지는 폈고 중지·약지·새끼는 쥠"이 151번 있었습니다. 그리고 혼자 하기는 가르칠 때 기록한 각도를 그대로 다시 보내므로, 시연 때는 웹캠 인식이 흔들려도 상관없습니다. 가르칠 때 한 번만 잘 되면 됩니다(질문 1을 고치면 더 쉬워짐).</p>
+
+        <h3>알아 둘 점: 손목을 돌려도 검지는 계속 위를 향함</h3>
+        <p>AiHand는 손가락이 위를 향하게 서 있고 손목은 세로축으로 돕니다. 손목을 돌리면 <b>손바닥이 보는 방향</b>(= 검지가 굽는 방향)이 바뀔 뿐, 검지가 옆을 가리키지는 않습니다. 그래서 누르는 방법은 둘 중 하나입니다. 오른쪽에서 A·B를 바꿔 보세요.</p>
+        <ul>
+          <li><b>A. 검지를 굽혀 누름:</b> 버튼을 검지 끝이 굽으며 지나가는 자리에, 손 쪽을 보게 비스듬히 답니다. 손목은 손바닥이 버튼 쪽을 보게만 돌립니다(이미 보고 있으면 안 돌려도 됨). 누르는 힘은 검지 서보.</li>
+          <li><b>B. 손목을 돌려 누름:</b> 검지를 편 채 손목을 돌리면 검지 옆면이 옆으로 움직입니다. 그 길에 버튼을 둡니다. 손목은 축에 가까운 곳을 미는 것이라 같은 서보라도 더 센 힘이 나옵니다.</li>
+        </ul>
+        <p>어느 쪽이든 버튼 앞에 <b>넓은 누름판</b>(3~4cm 판을 버튼 머리에 붙임)을 대면, 작업차가 1~2cm 덜 가도 판 어딘가를 누르게 됩니다.</p>
+
+        <h3>버튼 없이 지금 해 볼 시험</h3>
+        <ol>
+          <li><b>힘 재기:</b> 주방 저울을 세워 AiHand 검지 앞에 대고, A(검지 굽힘)와 B(손목 돌림)로 각각 눌러 몇 g이 나오는지 봄.</li>
+          <li>아케이드 버튼을 누르는 데 필요한 힘은 제품 설명에 나옵니다(보통 50~100g 정도). 1번 값이 그보다 넉넉히 크면 됩니다.</li>
+          <li>저울이 없으면 남는 키보드의 키(대략 50~60g)를 눌러 봄. 키가 눌리면 가벼운 버튼은 누를 수 있습니다.</li>
+        </ol>
+        <div class="note"><b>A로 정함 (2026-11-26).</b> 시험 순서표 7-3의 "검지가 버튼 쪽을 향하게"는 "손바닥이 버튼 쪽을 보게"로 고치고, 설계 문서(HW-09, 5.1, 7.2, 17장)도 A에 맞게 고칩니다.</div>
+      </div>
+      <div class="viz">
+        <div class="stage" id="v4"><span class="hint">끌어서 돌리기</span><div class="cap" id="c4"></div></div>
+        <div class="ctrl"><button id="mA" aria-pressed="true">A. 검지를 굽혀 누름</button><button id="mB" aria-pressed="false">B. 손목을 돌려 누름</button><button id="p4" aria-pressed="false">멈춤</button></div>
+        <div class="legend"><span><i style="background:#3fbf6f"></i>28mm 버튼</span><span><i style="background:#8a949a"></i>측정기 투입구</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+if(!window.THREE){document.querySelectorAll('.cap').forEach(c=>c.textContent='3D 그림을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');return;}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const tok=n=>new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#888');
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=t=>{t=clamp(t);return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;};
+const seg=(p,a,b)=>ease((p-a)/(b-a));
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.1},o));
+const mat={
+  black:M(0x23282c,{roughness:.45}), dark:M(0x3a4146), metal:M(0xb8c0c5,{metalness:.65,roughness:.35}),
+  car:M(0x3d6584), tire:M(0x1a1c1e,{roughness:.9}), fix:M(0xc9b48a,{roughness:.8}),
+  zone:M(0xe0452b,{transparent:true,opacity:.45,emissive:0x5a1408}),
+  glass:M(0xd8eef6,{transparent:true,opacity:.5,roughness:.1}), cap:M(0x202020),
+  green:M(0x3fbf6f,{emissive:0x0b3a1c}), grey:M(0x8a949a), line:M(0x111111,{roughness:1})
+};
+function box(w,h,d,m){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);}
+function cyl(r,h,m,s=24){return new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,s),m);}
+
+const views=[];
+function makeView(id,camPos,target){
+  const host=document.getElementById(id);
+  const renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  host.insertBefore(renderer.domElement,host.firstChild);
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(38,1,.1,600);
+  camera.position.set(...camPos);
+  const controls=new THREE.OrbitControls(camera,renderer.domElement);
+  controls.target.set(...target);controls.enableDamping=true;controls.enableZoom=false;controls.enablePan=false;controls.update();
+  scene.add(new THREE.HemisphereLight(0xffffff,0x5f6b68,.85));
+  const d=new THREE.DirectionalLight(0xffffff,.75);d.position.set(25,45,35);scene.add(d);
+  const v={host,renderer,scene,camera,controls,tick:null,visible:true,paused:false,t:0,grounds:[]};
+  const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
+  new ResizeObserver(resize).observe(host);resize();
+  new IntersectionObserver(es=>{v.visible=es[0].isIntersecting;}).observe(host);
+  views.push(v);return v;
+}
+function applyTheme(){views.forEach(v=>{v.scene.background=tok('--scene');v.grounds.forEach(g=>g.material.color=tok('--ground'));});}
+function addGround(v,w=110,d=50){
+  const g=box(w,.2,d,M(0xcccccc,{roughness:1}));g.position.y=-.1;v.scene.add(g);v.grounds.push(g);
+  const l=box(w,.05,1.4,mat.line);l.position.set(0,.03,0);v.scene.add(l);
+}
+
+/* ---------- AiHand + 작업차 ---------- */
+function makeAiHand(){
+  const root=new THREE.Group();
+  const base=box(4.6,3,4.6,mat.black);base.position.y=1.5;root.add(base);
+  const horn=cyl(1.3,.3,mat.metal);horn.position.y=3.05;root.add(horn);
+  const wrist=new THREE.Group();wrist.position.y=3.15;root.add(wrist);
+  const palm=box(8.4,7,1.5,mat.black);palm.position.set(0,3.5,0);wrist.add(palm);
+  for(let i=0;i<4;i++){const s=box(1.8,2.4,1.1,mat.dark);s.position.set(-3+i*2,4.4,-1.3);wrist.add(s);}
+  const zone=box(7.6,3.2,.25,mat.zone);zone.position.set(0,5.4,.9);wrist.add(zone);
+  const L=[3.5,3,2.5],fingers=[];
+  [3,1,-1,-3].forEach(x=>{let parent=wrist;const js=[];
+    for(let k=0;k<3;k++){const j=new THREE.Group();j.position.set(k?0:x,k?L[k-1]:7,0);parent.add(j);
+      const s=box(1.45,L[k]-.15,1.2,k===1?mat.metal:mat.black);s.position.y=L[k]/2;j.add(s);js.push(j);parent=j;}
+    fingers.push(js);});
+  const t0=new THREE.Group();t0.position.set(4.5,2,.4);wrist.add(t0);
+  const ts1=box(1.5,3.2,1.2,mat.black);ts1.position.y=1.6;t0.add(ts1);
+  const t1=new THREE.Group();t1.position.y=3.2;t0.add(t1);
+  const ts2=box(1.4,2.6,1.1,mat.metal);ts2.position.y=1.3;t1.add(ts2);
+  function set(r,w){fingers.forEach((j,i)=>{const v=r[i+1];j[0].rotation.x=v*1.3;j[1].rotation.x=v*1.6;j[2].rotation.x=v*1.4;});
+    const t=r[0];t0.rotation.set(t*.9,0,-.45+t*1.35);t1.rotation.x=t*.7;wrist.rotation.y=w||0;}
+  set([0,0,0,0,0],0);
+  return {root,wrist,set};
+}
+function makeCar(){
+  const g=new THREE.Group();
+  const body=box(16,2.6,9,mat.car);body.position.y=2.6;g.add(body);
+  const top=box(14,.3,8.4,mat.dark);top.position.y=4.05;g.add(top);
+  [[-5.5,5.1],[5.5,5.1],[-5.5,-5.1],[5.5,-5.1]].forEach(([x,z])=>{const w=cyl(1.7,1.3,mat.tire);w.rotation.x=Math.PI/2;w.position.set(x,1.7,z);g.add(w);});
+  const s=box(1,1.4,3,mat.dark);s.position.set(8.4,3,0);g.add(s);
+  const hand=makeAiHand();hand.root.position.set(0,4.2,2.5);g.add(hand.root);
+  return {g,hand};
+}
+const GY=4.2+3.15+6, GZ=2.5+2.3;     // 잡히는 곳 가운데 (바이알 가운데)
+function makeVial(){
+  const g=new THREE.Group();
+  const b=cyl(1.3,4.8,mat.glass);b.rotation.z=Math.PI/2;b.position.x=-.6;g.add(b);
+  const c=cyl(1.36,1.2,mat.cap);c.rotation.z=Math.PI/2;c.position.x=2.4;g.add(c);
+  return g;
+}
+function makeCradle(){
+  const g=new THREE.Group();          // 원점 = 바이알 가운데
+  const b=box(6.8,.3,3,mat.fix);b.position.set(0,-1.45,.2);g.add(b);
+  const outer=box(6.8,1.1,.25,mat.fix);outer.position.set(0,-.95,1.6);g.add(outer);
+  const inner=box(6.8,.35,.2,mat.fix);inner.position.set(0,-1.15,-1.2);g.add(inner);
+  const stop=box(.25,1.6,3,mat.fix);stop.position.set(-3.5,-.75,.2);g.add(stop);
+  const arm=box(2,.6,3.4,mat.fix);arm.position.set(0,-1.9,3);g.add(arm);
+  const post=box(1.4,GY-2.2,1.4,mat.fix);post.position.set(0,-2.2-(GY-2.2)/2,4.2);g.add(post);
+  return g;
+}
+function pauseBtn(v,id){const b=document.getElementById(id);b.addEventListener('click',()=>{v.paused=!v.paused;b.setAttribute('aria-pressed',v.paused);b.textContent=v.paused?'다시 재생':'멈춤';});}
+
+/* ---------- 1. 사람 손 ---------- */
+(function(){
+  const v=makeView('v1',[13,11,24],[0,7,1.5]);
+  const floor=box(30,.2,22,M(0xcccccc,{roughness:1}));floor.position.y=-3;v.scene.add(floor);v.grounds.push(floor);
+  const cam=new THREE.Group();const cb=box(4,1.6,1.4,mat.grey);cam.add(cb);const lens=cyl(.45,.4,mat.cap);lens.rotation.x=Math.PI/2;lens.position.z=-.8;cam.add(lens);
+  cam.position.set(0,7,17);v.scene.add(cam);
+  const D=Math.PI/180;
+  const MCP={i:[2.4,8.5,0],m:[.6,9,0],r:[-1.1,8.6,0],p:[-2.6,7.8,0]};
+  const LEN={i:[4,2.4,2],m:[4.5,2.8,2.2],r:[4.2,2.6,2.1],p:[3.3,2,1.8]};
+  const TH={spread:[[1.6,2,.4],[4.4,4.4,.8],[6.3,6.6,.7],[7.6,8.3,.5]],
+            flat:[[1.6,2,.4],[3.3,4,.8],[3.6,5.5,.8],[3.6,6.8,.6]],
+            fist:[[1.6,2,.4],[3.4,4,1.8],[2.8,5.6,3.8],[1.2,7.6,4.6]]};
+  function finger(k,a){const out=[];let p=MCP[k].slice(),c=0;for(let j=0;j<3;j++){c+=a[j]*D;p=[p[0],p[1]+LEN[k][j]*Math.cos(c),p[2]+LEN[k][j]*Math.sin(c)];out.push(p);}return out;}
+  function pose(f,th){const P=[[0,0,0],...TH[th]];['i','m','r','p'].forEach(k=>{P.push(MCP[k].slice(),...finger(k,f[k]));});return P;}
+  const O=[0,0,0],F=[80,100,70];
+  const PRE=[
+    ['open','손 폄 (엄지 벌림)',pose({i:O,m:O,r:O,p:O},'spread'),'손 맞춤 때의 편 손. 엄지 끝~검지 뿌리 선이 김.'],
+    ['flat','손 폄 (엄지 붙임)',pose({i:O,m:O,r:O,p:O},'flat'),'손은 폈는데 엄지를 붙이면 선이 짧아져 예전 계산은 "엄지 쥠"(100%)으로 읽음.'],
+    ['fist','주먹',pose({i:F,m:F,r:F,p:F},'fist'),'주먹. 엄지 끝이 굽은 손가락 위에 얹혀 선 길이가 편 손과 거의 같음.'],
+    ['mcp','검지 뿌리만 굽힘',pose({i:[70,0,0],m:O,r:O,p:O},'spread'),'뿌리 관절만 70° 굽힘. 예전 계산은 가운데·끝 관절만 봐서 0%.'],
+    ['nat','검지 하나 굽힘 (보통)',pose({i:[35,45,30],m:O,r:O,p:O},'spread'),'손가락 하나만 굽히면 관절마다 조금씩만 굽어 값이 작음. 굽는 방향이 웹캠 쪽이라 실제로는 더 흔들림.'],
+    ['point','검지만 폄',pose({i:O,m:F,r:F,p:F},'fist'),'버튼 누를 때 모양. 검지 0%, 나머지 100%.']
+  ];
+  const v3=a=>new THREE.Vector3(a[0],a[1],a[2]);
+  const ang=(a,b,c)=>{const v1=v3(a).sub(v3(b)),v2=v3(c).sub(v3(b));return v1.angleTo(v2)/D;};
+  function metrics(P){
+    const size=v3(P[9]).distanceTo(v3(P[0]));
+    const tNow=v3(P[4]).distanceTo(v3(P[5]))/size;
+    const across=v3(P[17]).sub(v3(P[5])).normalize();
+    const n=new THREE.Vector3().crossVectors(v3(P[5]).sub(v3(P[0])),v3(P[17]).sub(v3(P[0]))).normalize();
+    const rel=v3(P[4]).sub(v3(P[5]));
+    const tNew=(rel.dot(across)+rel.dot(n))/size;
+    const iNow=ang(P[5],P[6],P[7])+ang(P[6],P[7],P[8]);
+    const iNew=ang(P[0],P[5],P[6])+iNow;
+    return [tNow,tNew,iNow,iNew];
+  }
+  const mo=metrics(PRE[0][2]),mf=metrics(PRE[2][2]);
+  const R=(i,v)=>clamp((mo[i]-v)/(mo[i]-mf[i]));
+  // 관절 점·뼈
+  const CON=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  const skin=M(0xd9b8a0,{roughness:.8});
+  const jm=i=>i===5?M(0xE8A33A,{emissive:0x3a2500}):(i===6||i===7)?M(0x0E7C6B,{emissive:0x032a24}):M(0x9aa3a8);
+  const balls=[];for(let i=0;i<21;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(i===5||i===6||i===7||i===4?.55:.42,16,12),i===4?M(0xC2461F):jm(i));v.scene.add(s);balls.push(s);}
+  const bg=new THREE.CylinderGeometry(.24,.24,1,10);const bones=CON.map(()=>{const m=new THREE.Mesh(bg,skin);v.scene.add(m);return m;});
+  const tl=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1,8),M(0xC2461F,{emissive:0x400f00}));v.scene.add(tl);
+  const up=new THREE.Vector3(0,1,0);
+  function place(m,a,b){const A=v3(a),B=v3(b),d=B.clone().sub(A);m.position.copy(A).add(B).multiplyScalar(.5);m.scale.set(1,d.length(),1);m.quaternion.setFromUnitVectors(up,d.normalize());}
+  let cur=PRE[0][2].map(p=>p.slice()),from=cur,to=cur,t0=0;
+  const cap=document.getElementById('c1'),bw=document.getElementById('b1');
+  const setTxt=(id,r)=>{document.getElementById('r_'+id).style.width=(r*100).toFixed(0)+'%';document.getElementById('n_'+id).textContent=(r*100).toFixed(0)+'%';};
+  function choose(k){const p=PRE.find(x=>x[0]===k);from=cur.map(a=>a.slice());to=p[2];t0=performance.now();cap.textContent=p[3];
+    bw.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));}
+  PRE.forEach(p=>{const b=document.createElement('button');b.textContent=p[1];b.dataset.k=p[0];b.addEventListener('click',()=>choose(p[0]));bw.appendChild(b);});
+  v.tick=()=>{const t=reduce?1:ease((performance.now()-t0)/700);
+    cur=from.map((a,i)=>[lerp(a[0],to[i][0],t),lerp(a[1],to[i][1],t),lerp(a[2],to[i][2],t)]);
+    cur.forEach((p,i)=>balls[i].position.set(p[0],p[1],p[2]));
+    CON.forEach((c,i)=>place(bones[i],cur[c[0]],cur[c[1]]));place(tl,cur[4],cur[5]);
+    const m=metrics(cur);setTxt('t_now',R(0,m[0]));setTxt('t_new',R(1,m[1]));setTxt('i_now',R(2,m[2]));setTxt('i_new',R(3,m[3]));};
+  choose('open');
+})();
+
+/* ---------- 2. 바이알 ---------- */
+(function(){
+  const v=makeView('v2',[-6,30,46],[6,9,2]);addGround(v);
+  const car=makeCar();v.scene.add(car.g);
+  const c1=makeCradle();c1.position.set(0,GY,GZ);v.scene.add(c1);
+  const c2=makeCradle();c2.position.set(24,GY,GZ);v.scene.add(c2);
+  [0,24].forEach(x=>{const s=box(.6,.06,6,mat.line);s.position.set(x,.04,0);v.scene.add(s);});
+  const vial=makeVial();v.scene.add(vial);
+  const cap=document.getElementById('c2');pauseBtn(v,'p2');
+  v.tick=dt=>{if(!v.paused)v.t+=dt;const p=v.t%11;
+    const x=p<2.5?lerp(-22,0,seg(p,0,2.5)):p<4?0:p<7?lerp(0,24,seg(p,4,7)):24;
+    const r=p<2.5?0:p<3.5?seg(p,2.5,3.5):p<7?1:p<8?1-seg(p,7,8):0;
+    car.g.position.x=x;car.hand.set([r,r,r,r,r],0);
+    if(p<4)vial.position.set(0,GY,GZ);else if(p<7.3)vial.position.set(x,GY,GZ);else vial.position.set(24,GY-.05,GZ);
+    cap.textContent=p<2.5?'① 보관함 칸에 도착. 누운 바이알이 받침 위, 손바닥 옆에 있음'
+      :p<4?'② 주먹. 바이알이 손바닥 아래쪽(빨간 곳)에 있어 손가락이 감쌈'
+      :p<7?'③ 쥔 채 출발. 받침 앞쪽이 열려 있어 바이알이 미끄러져 나옴'
+      :p<8?'④ 작업대 받침 위에서 손을 폄 → 바이알이 받침에 내려앉음':'④ 놓기 끝 (다시 처음부터)';};
+})();
+
+/* ---------- 3. 콕 ---------- */
+(function(){
+  const v=makeView('v3',[-20,30,40],[0,15,3]);addGround(v);
+  const car=makeCar();v.scene.add(car.g);
+  const post=box(1.4,29,1.4,mat.fix);post.position.set(0,14.5,10);v.scene.add(post);
+  const arm=box(1.2,1.2,6.4,mat.fix);arm.position.set(0,26,6.8);v.scene.add(arm);
+  const body=cyl(1.5,2.6,mat.grey);body.position.set(0,26,2.5);v.scene.add(body);
+  const led=new THREE.Mesh(new THREE.SphereGeometry(.7,16,12),M(0x2a3a30));led.position.set(0,29.6,10);v.scene.add(led);
+  const K=new THREE.Group();K.position.set(0,0,2.5);v.scene.add(K);
+  const shaft=cyl(.35,1.2,mat.metal);shaft.position.y=24.9;K.add(shaft);
+  const lever=box(5,.5,.9,M(0xd23b2b));lever.position.set(2.2,27.6,0);K.add(lever);
+  const topb=box(10.4,.5,3.1,mat.fix);topb.position.y=24.3;K.add(topb);
+  [-1.35,1.35].forEach(z=>{const pl=box(10.4,6,.3,M(0xc9b48a,{transparent:true,opacity:.85}));pl.position.set(0,21,z);K.add(pl);});
+  const cap=document.getElementById('c3');pauseBtn(v,'p3');
+  v.tick=dt=>{if(!v.paused)v.t+=dt;const p=v.t%10;
+    const x=p<2.5?lerp(-22,0,seg(p,0,2.5)):p<6.5?0:p<9?lerp(0,22,seg(p,6.5,9)):22;
+    const th=(p<2.5?0:p<4?seg(p,2.5,4):p<5?1:p<6.5?1-seg(p,5,6.5):0)*Math.PI/2;
+    car.g.position.x=x;car.hand.set([0,0,0,0,0],th);K.rotation.y=th;
+    const on=th>1.3;led.material.color.set(on?0x3fbf6f:0x2a3a30);led.material.emissive.set(on?0x1f8a44:0x000000);
+    cap.textContent=p<2.5?'① 손을 편 채 도착. 펴진 손가락이 콕에 달린 홈 사이로 들어감'
+      :p<4?'② 손목을 돌림 → 손가락이 판을 밀어 홈 틀과 콕 손잡이가 같이 돎'
+      :p<5?'③ 연 채 1초 유지 (콕 LED 켜짐)':p<6.5?'④ 손목을 되돌림 → 콕 닫힘'
+      :'⑤ 홈이 처음 방향이라 손을 편 채 그대로 떠남';};
+})();
+
+/* ---------- 4. 버튼 ---------- */
+(function(){
+  const v=makeView('v4',[-14,28,40],[2,13,4]);addGround(v);
+  const car=makeCar();v.scene.add(car.g);
+  const inlet=box(8.5,10.3,4.5,mat.grey);inlet.position.set(0,5.15,GZ+.3);v.scene.add(inlet);
+  const hole=box(7.2,.06,3.6,mat.cap);hole.position.set(0,10.33,GZ+.3);v.scene.add(hole);
+  const vial=makeVial();v.scene.add(vial);
+  const btn=new THREE.Group();v.scene.add(btn);
+  const capM=M(0x3fbf6f,{emissive:0x0b3a1c});
+  const bcap=cyl(1.4,.8,capM);bcap.rotation.x=Math.PI/2;bcap.position.z=.4;btn.add(bcap);
+  const plate=box(3.6,3.6,.25,M(0xe9eef0,{transparent:true,opacity:.8}));plate.position.z=-.05;btn.add(plate);
+  const bbase=box(3,3,1.4,mat.dark);bbase.position.z=1.5;btn.add(bbase);
+  const bpost=box(1.2,1,1,mat.fix);v.scene.add(bpost);
+  const press=new THREE.Group();btn.add(press);press.add(bcap);press.add(plate);
+  let mode='A';
+  function layout(){
+    if(mode==='A'){btn.position.set(3,21.4,7.6);btn.rotation.set(-.8,0,0);bpost.scale.set(1,21.4,1);bpost.position.set(3,10.7,9.6);}
+    else{btn.position.set(2.7,21.5,4.25);btn.rotation.set(0,0,0);bpost.scale.set(1,21.5,1);bpost.position.set(2.7,10.75,6.6);}
+  }
+  layout();
+  const bA=document.getElementById('mA'),bB=document.getElementById('mB');
+  const setMode=m=>{mode=m;bA.setAttribute('aria-pressed',m==='A');bB.setAttribute('aria-pressed',m==='B');layout();v.t=3.5;};
+  bA.addEventListener('click',()=>setMode('A'));bB.addEventListener('click',()=>setMode('B'));
+  const cap=document.getElementById('c4');pauseBtn(v,'p4');
+  v.tick=dt=>{if(!v.paused)v.t+=dt;const p=v.t%12;
+    const x=p<2.5?lerp(-22,0,seg(p,0,2.5)):p<8?0:p<10.5?lerp(0,22,seg(p,8,10.5)):22;
+    car.g.position.x=x;
+    let r=[1,1,1,1,1],w=0,act=0;
+    if(p>=2.5&&p<3.5){const o=1-seg(p,2.5,3.3);r=[o,o,o,o,o];}
+    else if(p>=3.5&&p<7.1){const s=seg(p,3.5,4.5);r=[s,0,s,s,s];
+      act=p<4.5?0:p<5.5?seg(p,4.5,5.5):p<6.3?1:1-seg(p,6.3,7.1);
+      if(mode==='A')r[1]=act*.27;else w=-act*28*Math.PI/180;}
+    else if(p>=7.1&&p<8){const o=1-seg(p,7.1,8);r=[o,0,o,o,o];}
+    else if(p>=8)r=[0,0,0,0,0];
+    car.hand.set(r,w);
+    const depth=clamp((act-.75)/.25)*.3;press.position.z=depth;
+    capM.emissive.set(depth>.15?0x2fd06a:0x0b3a1c);
+    if(p<2.9)vial.position.set(x,GY,GZ),vial.visible=true;
+    else if(p<3.6){vial.position.set(0,lerp(GY,7,seg(p,2.9,3.6)),GZ+.3);vial.visible=p<3.5;}
+    else vial.visible=false;
+    cap.textContent=p<2.5?'① 바이알을 쥔 채 측정기에 도착':p<3.5?'② 투입구 위에서 손을 폄 → 바이알이 떨어짐'
+      :p<4.5?'③ 검지만 펴고 나머지는 쥠'
+      :p<6.3?(mode==='A'?'④ A: 검지를 굽혀 비스듬한 버튼을 누름':'④ B: 검지를 편 채 손목을 돌려 검지 옆면으로 누름')
+      :p<8?'⑤ 되돌리고 손을 폄':'⑥ 떠남 (다시 처음부터)';};
+})();
+
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+  views.forEach(v=>{if(!v.visible)return;v.controls.update();if(v.tick)v.tick(reduce&&v.t===0?0:dt);v.renderer.render(v.scene,v.camera);});
+  requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
