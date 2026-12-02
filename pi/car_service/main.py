@@ -59,6 +59,7 @@ class LineTracker:
         self.seg_start: Optional[float] = None
         self._lost_since: Optional[float] = None
         self._last: Motors = STOP
+        self._side: Optional[str] = None     # 선을 마지막으로 본 쪽 "L"/"R" (가운데면 None). 선 없음일 때 그쪽으로 돎 (10.1)
 
     def set_line(self, line: int) -> None:
         """정거장(정지선 위)에 서 있다고 둠: set_station, 도착."""
@@ -71,6 +72,7 @@ class LineTracker:
         self.target = target
         self._lost_since = None
         self._last = STOP
+        self._side = None
         self.seg_start = None if self.on_line else now
 
     @property
@@ -116,14 +118,30 @@ class LineTracker:
             if now - self.seg_start > self.segment_s[self.next_line] * factor:
                 return STOP, "line_missed"
 
-        if black == 0:                                                    # 선 없음: 하던 대로 돌며 찾음
+        if black == 0:                                                    # 선 없음: 마지막으로 본 쪽으로 크게 돌며 찾음
             if self._lost_since is None:
                 self._lost_since = now
             if now - self._lost_since > c["line_lost_search_s"]:
                 return STOP, "line_lost"
-            return self._last, None
+            return self._search(), None
         self._lost_since = None
+        l2, l1, r1, r2 = s
+        if (l2 or l1) and not (r1 or r2):
+            self._side = "L"
+        elif (r1 or r2) and not (l2 or l1):
+            self._side = "R"
+        elif l1 and r1:
+            self._side = None
         return self._remember(self._follow(s)), None
+
+    def _search(self) -> Motors:
+        """선이 센서 사이에 숨거나 벗어났을 때. 한쪽에 치우쳐 본 적이 없으면 하던 대로 (10.1)."""
+        base, big = self._base(), self.c["turn_big"]
+        if self._side == "L":
+            return base - big, base
+        if self._side == "R":
+            return base, base - big
+        return self._last
 
     def _base(self) -> float:
         return self.c["speed_slow"] if self.slow else self.c["speed_normal"]

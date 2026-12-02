@@ -145,7 +145,17 @@ def test_big_turn_reverses_inner_wheel_when_turn_big_exceeds_speed():
     cmd(core, m.GOTO, station="storage_3")
     _, motors, _ = drive(core, route((STOPLINE, 3), (CENTER, 3), ((1, 1, 0, 0), 1), ((0, 0, 0, 1), 1),
                                      ((0, 1, 0, 0), 1), (NOTHING, 1)), 0.0)
-    assert motors[-4:] == [(-50, 100), (100, -50), (0, 100), (0, 100)]   # 선 없음: 하던 대로
+    assert motors[-4:] == [(-50, 100), (100, -50), (0, 100), (-50, 100)]  # 선 없음: 왼쪽에서 사라짐 → 왼쪽으로 크게
+
+
+def test_lost_line_turns_hard_toward_last_seen_side():
+    """선이 센서 사이에 숨으면(0000) 마지막으로 본 쪽으로 turn_big만큼 꺾음 (10.1). 가운데에서 사라지면 하던 대로."""
+    core = make_core()
+    at_wait(core)
+    cmd(core, m.GOTO, station="storage_3")
+    _, motors, _ = drive(core, route((STOPLINE, 3), (CENTER, 3), ((0, 0, 1, 0), 1), (NOTHING, 2),
+                                     ((0, 1, 1, 0), 1), (NOTHING, 1)), 0.0)
+    assert motors[-5:] == [(100, 80), (100, 40), (100, 40), (100, 100), (100, 100)]
 
 
 class _FakeBus:
@@ -224,7 +234,8 @@ def test_line_lost_after_search_time():
     at_wait(core)
     cmd(core, m.GOTO, station="storage_1")
     t, motors, out = drive(core, route((STOPLINE, 3), (CENTER, 3), ((0, 1, 0, 0), 1), (NOTHING, 30)), 0.0)
-    assert motors[7] == motors[6] == (30, 50)           # 처음엔 하던 대로 돌며 찾음 (목표 앞이라 느린 속도)
+    assert motors[6] == (30, 50)                        # 선이 조금 왼쪽: 조금 꺾음 (목표 앞이라 느린 속도)
+    assert motors[7] == (-10, 50)                       # 선 없음: 마지막으로 본 왼쪽으로 크게 돌며 찾음 (10.1)
     assert core.state == "error" and motors[-1] == STOP
     assert [x["code"] for x in out if x["topic"].endswith("error")] == ["line_lost"]
 
