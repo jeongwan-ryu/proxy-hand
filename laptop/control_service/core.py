@@ -93,11 +93,10 @@ class Run:
 
 
 class Car:
-    def __init__(self, n: int, aihand_name: str, calib: Optional[Dict[str, Any]], video_url: str) -> None:
+    def __init__(self, n: int, aihand_name: str, calib: Optional[Dict[str, Any]]) -> None:
         self.n = n
         self.aihand_name = aihand_name
         self.calib = calib
-        self.video_url = video_url
         self.mode = "idle"
         self.link = False
         self.ever_linked = False
@@ -134,9 +133,7 @@ class Control:
         self.timing = net["timing"]
         self.cars: Dict[int, Car] = {}
         for n in m.CAR_IDS:
-            c = net["cars"][str(n)]
-            url = f"http://{c['ip']}:{c['video_port']}/video"
-            self.cars[n] = Car(n, c["aihand"], calibs.get(n), url)
+            self.cars[n] = Car(n, net["cars"][str(n)]["aihand"], calibs.get(n))
         self.selected = 1
         lp = net["laptop"]
         self.map_video_url = f"http://localhost:{lp['map_video_port']}/video"
@@ -887,7 +884,7 @@ class Control:
                 "repeat": c.run.repeat if c.run else False, "cycle": c.cycle if c.mode == "auto" else 0,
                 "recording_steps": len(c.recorder.steps) if c.recorder is not None else None,
                 "result_pending": c.result_pending, "result_cycle": c.result_cycle,
-                "video_url": c.video_url, "allowed": self.allowed(c),
+                "allowed": self.allowed(c),
                 "stations": self.station_list[n],
                 "hand_ctl": self.hand_ctl(c), "wrist_lock": self.wrist_locked(c),
                 "aihand_fingers": fingers_r(c.last_angles, c.calib),

@@ -193,7 +193,6 @@ function setVideo(v, url, on, offText) {
   v.img.src = url;
 }
 
-const bigVideo = makeVideo($("big-img"), $("big-empty"));
 const mapVideo = makeVideo($("map-img"), $("map-empty"));
 const handVideo = makeVideo($("hand-img"), $("hand-empty"));
 
@@ -316,7 +315,6 @@ function renderBig(cs, n) {
   $("big-name").textContent = `작업차 ${n}`;
   setModeChip($("big-mode"), cs.mode);
   setLink($("big-link"), cs.link);
-  setVideo(bigVideo, cs.video_url, true);
   $("big-where").textContent = whereText(cs);
   $("big-pi").textContent = cs.pi_state ? (PI_NAMES[cs.pi_state] || cs.pi_state) : "—";
   $("big-pi").title = cs.pi_state || "";
