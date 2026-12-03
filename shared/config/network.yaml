@@ -1,6 +1,6 @@
 # 네트워크 설정 (사람이 고침) — 인터페이스 정의 9.1
 laptop:
-  ip: 192.168.0.10          # 확정 필요 (공유기 설정 후)
+  ip: 192.168.45.30         # 작업차 1 통합 시험 (보연 님 노트북, 집 공유기 DHCP라 바뀔 수 있음)
   web_port: 8000            # 조종 화면 (HTTP + WebSocket)
   hand_pose_port: 5100      # 손 인식 → 관제 (UDP)
   vision_state_port: 5101   # 맵 비전 → 관제 (UDP)
@@ -8,7 +8,7 @@ laptop:
   map_video_port: 8090      # 맵 위 영상 (HTTP MJPEG)
   hand_video_port: 8091     # 손 영상 (HTTP MJPEG)
 cars:                       # ip: 확정 필요 (공유기 설정 후)
-  "1": {ip: 192.168.0.11, hand_port: 5005, cmd_port: 5006, video_port: 8080, aihand: aihand_A}
+  "1": {ip: 192.168.45.218, hand_port: 5005, cmd_port: 5006, video_port: 8080, aihand: aihand_A}
   "2": {ip: 192.168.0.12, hand_port: 5005, cmd_port: 5006, video_port: 8080, aihand: aihand_B}
 timing:
   heartbeat_s: 0.2          # 관제 → 파이 생존 신호 간격
