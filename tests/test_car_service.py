@@ -271,7 +271,14 @@ def test_line_missed_when_segment_too_long():
 
 
 def test_line_check_off_when_segment_zero():
-    assert make_core().line_check_on is False
+    """자기 고리(분주)에 segment_s가 0인 정거장이 있으면 끔. 다른 고리(측정)의 0은 안 봄 (인터페이스 정의 9.2)."""
+    raw = copy.deepcopy(MP.raw)
+    for s in raw["stations"]:
+        s["segment_s"] = 0 if s["id"] == "cock" else 1.0
+    assert make_core(mp=config.MapConfig(raw)).line_check_on is False
+    for s in raw["stations"]:
+        s["segment_s"] = 1.0 if s["loop"] == "dispense" else 0
+    assert make_core(mp=config.MapConfig(raw)).line_check_on is True
 
 
 # --- 시리얼, 시각 ------------------------------------------------------------------

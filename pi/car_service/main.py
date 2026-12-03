@@ -50,7 +50,7 @@ class LineTracker:
         self.c = car
         self.n = loop_lines
         self.segment_s = segment_s           # 정지선 번호 → 앞 정지선 끝부터 이 정지선 시작까지 기준 시간
-        self.line_check = line_check         # None이면 정지선 놓침 확인 끔 (segment_s가 0인 정거장이 있음)
+        self.line_check = line_check         # None이면 정지선 놓침 확인 끔 (자기 고리에 segment_s가 0인 정거장이 있음)
         self.pos_line: Optional[int] = None  # 모르면 None (켜진 뒤 set_station 전)
         self.target: Optional[int] = None
         self.on_line = False                 # 지금 정지선 위
@@ -200,7 +200,7 @@ class CarCore:
         loop = mp.cars[str(self.car_id)]["loop"]
         self.my_stations = {sid: s for sid, s in mp.stations.items() if s["loop"] == loop}
         segment = {s["line"]: float(s["segment_s"]) for s in self.my_stations.values()}
-        check = mp.line_check if mp.line_check_enabled() else None
+        check = mp.line_check if mp.line_check_enabled(loop) else None
         self.line_check_on = check is not None
         self.tracker = LineTracker(car, mp.loops[loop], segment, check)
 
@@ -586,7 +586,7 @@ def main() -> None:
     log = PiLog(car["log_dir"], sender.now)
     core = CarCore(car, mp, net["timing"], sender, log)
     if not core.line_check_on:
-        print("[경고] map.yaml에 segment_s가 0인 정거장이 있어 정지선 놓침 확인(line_missed)을 끔. 1차 시험 후 채우세요.")
+        print("[경고] map.yaml에서 이 작업차 고리에 segment_s가 0인 정거장이 있어 정지선 놓침 확인(line_missed)을 끔. 1차 시험 후 채우세요.")
     me = net["cars"][str(car["car_id"])]
     hw = RaspbotHW()
     link = SerialLink(car["serial_port"], car["serial_baud"], car["serial_timeout_s"])

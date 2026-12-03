@@ -248,9 +248,10 @@ class MapConfig:
             raise ValueError(f"다른 고리의 정거장: {from_id} → {to_id}")
         return (b["line"] - a["line"]) % self.loops[a["loop"]]
 
-    def line_check_enabled(self) -> bool:
-        """segment_s가 0인 정거장이 하나라도 있으면 정지선 놓침 확인을 끈다 (9.2, 1차 시험 전)."""
-        return all(s["segment_s"] > 0 for s in self.stations.values())
+    def line_check_enabled(self, loop: str) -> bool:
+        """그 고리에 segment_s가 0인 정거장이 하나라도 있으면 그 고리의 정지선 놓침 확인을 끈다 (9.2, 1차 시험 전).
+        다른 고리 값은 보지 않음: 작업차마다 따로 시험해 채움."""
+        return all(s["segment_s"] > 0 for s in self.stations.values() if s["loop"] == loop)
 
 
 def load_map(path: pathlib.Path = MAP_YAML) -> MapConfig:

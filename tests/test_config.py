@@ -130,7 +130,17 @@ def test_map_helpers(mp):
     assert mp.wait_station(2) == "wait_2"
     assert set(mp.stations_of_car(2)) == {"wait_2", "bench_2", "meter"}
     assert mp.is_station("cock") and not mp.is_station("storage_*")
-    assert mp.line_check_enabled() is False      # segment_s가 아직 0
+    assert mp.line_check_enabled("measure") is False   # 측정 고리 segment_s가 아직 0
+
+
+def test_line_check_per_loop(mp):
+    """정지선 놓침 확인은 고리마다 따로: 다른 고리에 0이 있어도 자기 고리 값이 다 있으면 켬 (9.2)."""
+    raw = copy.deepcopy(mp.raw)
+    for s in raw["stations"]:
+        s["segment_s"] = 1.0 if s["loop"] == "dispense" else 0
+    m2 = config.MapConfig(raw)
+    assert m2.line_check_enabled("dispense") is True
+    assert m2.line_check_enabled("measure") is False
 
 
 def test_wrist_follow_stations(mp):
