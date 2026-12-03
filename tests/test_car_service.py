@@ -158,6 +158,22 @@ def test_lost_line_turns_hard_toward_last_seen_side():
     assert motors[-5:] == [(100, 80), (100, 40), (100, 40), (100, 100), (100, 100)]
 
 
+def test_big_turn_boosts_outer_wheel_and_holds_turn():
+    """크게 꺾을 때 바깥 바퀴 = 속도 + turn_big_boost. 크게 꺾은 직후 turn_hold_s 안에는 가운데(0110)여도
+    그쪽으로 조금 꺾고, 지나면 곧게 (10.1). 선 없음도 크게 꺾기와 같은 값."""
+    core = make_core(car=dict(CAR, turn_big_boost=20, turn_hold_s=0.05))
+    at_wait(core)
+    cmd(core, m.GOTO, station="storage_3")
+    _, motors, _ = drive(core, route((STOPLINE, 3), (CENTER, 3), ((1, 0, 0, 0), 1), (CENTER, 4),
+                                     ((0, 0, 0, 1), 1), (CENTER, 1), ((0, 0, 1, 0), 1), (NOTHING, 1)), 0.0)
+    assert motors[-9:] == [(40, 120),                                      # 1000: 크게 왼쪽
+                           (80, 100), (80, 100), (100, 100), (100, 100),   # 가운데: 0.05초 동안만 조금 왼쪽
+                           (120, 40),                                      # 0001: 크게 오른쪽
+                           (100, 80),                                      # 가운데: 조금 오른쪽 유지
+                           (100, 80),                                      # 0010: 조금 오른쪽
+                           (120, 40)]                                      # 선 없음: 오른쪽으로 크게
+
+
 class _FakeBus:
     def __init__(self, bus: int) -> None:
         self.writes = []

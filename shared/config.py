@@ -369,6 +369,8 @@ def load_car(path: pathlib.Path = CAR_YAML, require_tuned: bool = True) -> Dict[
         v = c.number(d, key, lo=0)
         if require_tuned and v == 0:
             c.fail(key, "0이면 아직 정하지 않은 값. 1차 시험 후 채우세요")
+    c.number(d, "turn_big_boost", lo=0)
+    c.number(d, "turn_hold_s", lo=0)
     c.number(d, "line_lost_search_s", positive=True)
     c.integer(d, "stopline_min_black", lo=1, hi=4)
     c.integer(d, "stopline_confirm_reads", lo=1)

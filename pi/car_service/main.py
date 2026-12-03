@@ -60,6 +60,8 @@ class LineTracker:
         self._lost_since: Optional[float] = None
         self._last: Motors = STOP
         self._side: Optional[str] = None     # 선을 마지막으로 본 쪽 "L"/"R" (가운데면 None). 선 없음일 때 그쪽으로 돎 (10.1)
+        self._hard_side: Optional[str] = None  # 마지막으로 크게 꺾은 쪽과 시각: 그 직후 가운데여도 조금 더 꺾음 (10.1)
+        self._hard_t = 0.0
 
     def set_line(self, line: int) -> None:
         """정거장(정지선 위)에 서 있다고 둠: set_station, 도착."""
@@ -73,6 +75,7 @@ class LineTracker:
         self._lost_since = None
         self._last = STOP
         self._side = None
+        self._hard_side = None
         self.seg_start = None if self.on_line else now
 
     @property
@@ -123,7 +126,7 @@ class LineTracker:
                 self._lost_since = now
             if now - self._lost_since > c["line_lost_search_s"]:
                 return STOP, "line_lost"
-            return self._search(), None
+            return self._search(now), None
         self._lost_since = None
         l2, l1, r1, r2 = s
         if (l2 or l1) and not (r1 or r2):
@@ -132,35 +135,46 @@ class LineTracker:
             self._side = "R"
         elif l1 and r1:
             self._side = None
-        return self._remember(self._follow(s)), None
+        return self._remember(self._follow(s, now)), None
 
-    def _search(self) -> Motors:
+    def _search(self, now: float) -> Motors:
         """선이 센서 사이에 숨거나 벗어났을 때. 한쪽에 치우쳐 본 적이 없으면 하던 대로 (10.1)."""
-        base, big = self._base(), self.c["turn_big"]
-        if self._side == "L":
-            return base - big, base
-        if self._side == "R":
-            return base, base - big
+        if self._side is not None:
+            return self._big(self._side, now)
         return self._last
+
+    def _big(self, side: str, now: float) -> Motors:
+        """크게 꺾기: 안쪽 바퀴 = 속도 - turn_big (음수면 뒤로), 바깥 바퀴 = 속도 + turn_big_boost (10.1)."""
+        base = self._base()
+        inner, outer = base - self.c["turn_big"], base + self.c["turn_big_boost"]
+        self._hard_side, self._hard_t = side, now
+        return (inner, outer) if side == "L" else (outer, inner)
+
+    def _small(self, side: str) -> Motors:
+        base = self._base()
+        slow = max(0.0, base - self.c["turn_small"])
+        return (slow, base) if side == "L" else (base, slow)
 
     def _base(self) -> float:
         return self.c["speed_slow"] if self.slow else self.c["speed_normal"]
 
-    def _follow(self, s: Tuple[int, int, int, int]) -> Motors:
+    def _follow(self, s: Tuple[int, int, int, int], now: float) -> Motors:
         """10.1 표. 선이 왼쪽에 있으면 왼쪽 바퀴를 느리게 (왼쪽으로 돎).
         많이 벗어났을 때는 0 아래로 자르지 않음: turn_big이 속도보다 크면 안쪽 바퀴가 뒤로 돌아 제자리에서 돎."""
-        base, small, big = self._base(), self.c["turn_small"], self.c["turn_big"]
+        base = self._base()
         l2, l1, r1, r2 = s
         if (l2, l1, r1, r2) == (0, 1, 1, 0):
+            if self._hard_side and now - self._hard_t < self.c["turn_hold_s"]:
+                return self._small(self._hard_side)        # 크게 꺾은 직후: 곧게 가면 곡선 바깥으로 밀림
             return base, base
         if (l2, l1, r1, r2) == (0, 1, 0, 0):
-            return max(0.0, base - small), base
+            return self._small("L")
         if (l2, l1, r1, r2) == (0, 0, 1, 0):
-            return base, max(0.0, base - small)
+            return self._small("R")
         if l2 and not r1 and not r2:                       # 1100, 1000
-            return base - big, base
+            return self._big("L", now)
         if r2 and not l1 and not l2:                       # 0011, 0001
-            return base, base - big
+            return self._big("R", now)
         return self._last if self._last != STOP else (base, base)   # 1001 같은 이상한 값: 하던 대로
 
     def _remember(self, cmd: Motors) -> Motors:

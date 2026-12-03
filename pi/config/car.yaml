@@ -11,6 +11,8 @@ speed_normal: 0             # 모터 값, 확정 필요 (1차 시험 후). 0이�
 speed_slow: 0               # 확정 필요
 turn_small: 0               # 선이 조금 벗어났을 때 바깥쪽 바퀴에서 뺄 값, 확정 필요
 turn_big: 0                 # 많이 벗어났을 때, 확정 필요
+turn_big_boost: 0           # 많이 벗어났을 때 바깥쪽 바퀴에 더할 값 (0 = 더하지 않음)
+turn_hold_s: 0              # 크게 꺾은 뒤 이 시간 안에 선이 가운데로 오면 곧게 가지 않고 조금 더 꺾음 (0 = 끔)
 line_lost_search_s: 0.5
 stopline_min_black: 3       # 검정이 이 개수 이상이면 정지선
 stopline_confirm_reads: 2   # 연속으로 이만큼 읽혀야 시작/끝으로 봄
